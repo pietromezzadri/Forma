@@ -83,6 +83,61 @@ const segments = {
     "key:enter", "wait:20", "edit.clear", ...park, "cursor:off", "orbit:-25,0,1@80", "wait:30",
   ],
 
+  // stress: the part held by its base, a sideways force on the boss, the
+  // study run and its displacement turned (the stress peaks at the ribs'
+  // sharp corners, so its map is all blue at this scale)
+  stress: [
+    ...hero, "cursor:on", "camto:135,40", "wait:30",
+    "move:w:-20,-10,0@16", "wait:4", "click", "log", "wait:8", "simulate.fix", "wait:20",
+    "camto:135,-30", "wait:30",
+    "move:w:0,0,26@16", "wait:4", "click", "log", "wait:8", "simulate.load:1500,0,0", "wait:20",
+    ...park, "simulate.run:now", "edit.clear", "wait:30", "simulate.show:displacement", "wait:20",
+    "cursor:off", "orbit:120,0,1@150", "wait:30",
+  ],
+
+  // screws: the holes made for an M5, a screw into each rim (picked from
+  // above, clear of the boss), seen in x-ray
+  screws: [
+    ...hero, "cursor:on",
+    "move:step:Hole 1@16", "click", "wait:14",
+    "feature.set:Screw=M5,Fit=Normal", "wait:40", "edit.clear",
+    "view.top", "wait:30", "view.fit", "wait:20",
+    ...[[26.82, 18.18], [-26.82, 18.18], [26.82, -11.82], [-26.82, -11.82]].flatMap(([x, y], i) => [
+      `move:w:${x},${y},12@12`, "wait:4", i ? "addclick" : "click", "log", "wait:4",
+    ]),
+    "move:btn:assemble.screw@18", "click", "wait:40", "log", "edit.clear",
+    "camto:135,-30", "wait:30", "view.fit", "wait:10",
+    "move:item:Box 1@16", "click", "view.xray:on", "edit.clear", ...park, "wait:20",
+    "cursor:off", "orbit:110,10,1@150", "wait:20",
+  ],
+
+  // for the printer: split across, each half coloured, the top lifted off
+  // with the gizmo, a 3MF written for the slicer
+  print: [
+    ...hero, "cursor:on",
+    "move:item:Box 1@16", "click", "wait:8",
+    "move:btn:feature.split@18", "click", "wait:20",
+    "move:prop:Offset@16", "click", "wait:3", "key:ctrl+a", "type:9", "key:enter", "wait:30", "inputs", "edit.clear",
+    "move:item:Split 1 #1@16", "click", "wait:6", "body.color:#e0703a", "wait:20",
+    "move:item:Box 1@16", "click", "wait:6", "body.color:#3a8fe0", "wait:20",
+    "move:w:0,0,26@16", "click", "log", "wait:6",
+    "move:btn:mode.move@16", "click", "wait:10",
+    "move:gz:z,0.8@14", "wait:6", "drag:gz:z,2.2@40", "wait:20", "edit.clear",
+    `file.export:${models}/hero.3mf`, "wait:40", "cursor:off", ...park, "orbit:90,0,1@120",
+  ],
+
+  // dragging: a box's arrows pulled out, a hole slid along with the gizmo
+  drag: [
+    "key:escape", "file.new", "wait:4", "cursor:off",
+    "create.box:X=0,Y=0,Width=40,Depth=30,Height=20", "create.cylinder:X=12,Y=15,Z=-1,Radius=6,Height=40,Operation=Cut",
+    "edit.clear", "view.iso:now", "view.fit", "wait:10", "move:vp:0.5,0.5@1", "wheel:-3@2", ...park, "wait:10", "cursor:on",
+    "move:step:Box 1@16", "click", "wait:10",
+    "move:w:40,15,10@16", "wait:6", "log", "drag:w:60,15,10@40", "wait:10",
+    "move:w:30,15,20@16", "wait:6", "log", "drag:w:30,15,32@40", "wait:12",
+    "move:w:30,30,16@16", "wait:6", "log", "drag:w:30,44,16@40", "wait:12", "inputs",
+    "edit.clear", ...park, "cursor:off", "orbit:60,0,1@90",
+  ],
+
   // the start: what the window shows from its first frame
   boot: ["cursor:off", ...park, "wait:70"],
 

@@ -3,8 +3,10 @@
 A two-minute trailer of Forma, recorded from the app itself in hidden
 capture windows (no input reaches the desktop) and cut with ffmpeg:
 the start-up (a stopwatch to the window's first frames), the sketcher, the
-part's features, an edit of its history, sections and mass properties, a
-drawing, STEP, an assembly, the Arduino code editor, the motion study and its
+part's features, an edit of its history, a box resized by its arrows,
+sections and mass properties, stress analysis, a drawing, STEP, the part
+split and coloured for printing (3MF), an assembly, ISO screws in the
+part's holes, the Arduino code editor, the motion study and its
 wiring sheet, example models and an embossed text retyped live, between a
 title card and an end card, over music. Everything is written to `tools/trailer/out/` (not in git).
 
