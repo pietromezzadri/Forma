@@ -60,13 +60,14 @@ type captureRun struct {
 	w, h   int
 	pause  int
 
-	cont    func() bool // a multi-frame action in progress (true when done)
-	frame   int
-	frames  chan framePix
-	writers sync.WaitGroup
-	caption string
-	ripple  float32
-	ripPos  imgui.Vec2
+	cont     func() bool // a multi-frame action in progress (true when done)
+	frame    int
+	frames   chan framePix
+	writers  sync.WaitGroup
+	caption  string
+	noCursor bool // cursor:off: the scripted cursor isn't drawn
+	ripple   float32
+	ripPos   imgui.Vec2
 }
 
 func loadCapture(path string) (*captureRun, error) {

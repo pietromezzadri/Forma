@@ -4,3 +4,5 @@ cap_*.txt
 run_*.txt
 *.forma.autosave
 dist/
+tools/trailer/out/
+tools/trailer/music/*.flac

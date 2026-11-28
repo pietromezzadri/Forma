@@ -24,6 +24,11 @@ import (
 // after a release this moves on to the next one's -dev.
 var Version = "0.7.0-dev"
 
+// started is when the program began (package init, before main): the
+// fourth frame, the first with the docked panels laid out, logs how long it
+// took to be on screen
+var started = time.Now()
+
 type App struct {
 	win     *glfw.Window
 	backend *ui.Backend
@@ -48,6 +53,7 @@ type App struct {
 	multi      []int              // more browser / timeline picks (Ctrl+click), besides browserSel
 
 	showGrid    bool
+	shown       int // frames on screen, up to 4
 	layoutSet   bool
 	layoutReset bool // lay the panels out afresh, saved layout or not
 	exportPath  string
@@ -224,6 +230,11 @@ func (a *App) frame() {
 		a.capture.afterFrame(fw, fh)
 	}
 	a.win.SwapBuffers()
+	if a.shown < 4 {
+		if a.shown++; a.shown == 4 {
+			log.Printf("ready in %.0f ms", time.Since(started).Seconds()*1000)
+		}
+	}
 }
 
 // buildUI lays out every window of the frame.

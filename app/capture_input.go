@@ -25,6 +25,8 @@ import (
 //	drag:<where>[@frames]   left drag;  rdrag:<dx>,<dy>[@frames] right drag by pixels;  mdrag likewise
 //	wheel:<steps>[@frames]  key:<name> (ctrl+ / shift+ prefixes)   type:<text>
 //	say:<caption>           a caption over the bottom of the window ("say:" clears it)
+//	orbit:<yaw°>[,<pitch°>[,<dist×>]][@frames]  turn the camera, eased (a turntable)
+//	cursor:off|on           hide / show the scripted cursor in a video
 //
 // <where> is vp:<fx>,<fy> (fraction of the viewport), sk:<x>,<y> (sketch
 // mm), w:<x>,<y>,<z> (world mm), ui:<x>,<y> (window pixels) or the name of a
@@ -105,6 +107,32 @@ func (c *captureRun) input(id, arg string) bool {
 		}
 	case "say":
 		c.caption = arg
+	case "orbit":
+		// turn the camera by yaw° (and pitch°, and its distance × a factor)
+		// over the frames, easing in and out: a turntable for a video
+		n := floats(spec)
+		if len(n) == 0 {
+			return true
+		}
+		for len(n) < 3 {
+			n = append(n, []float64{0, 0, 1}[len(n)])
+		}
+		cam := a.cam
+		cam.anim = nil
+		y0, p0, d0 := cam.Yaw, cam.Pitch, cam.Dist
+		i := 0
+		c.cont = func() bool {
+			i++
+			t := float64(i) / float64(frames)
+			s := t * t * (3 - 2*t)
+			cam.Yaw = y0 + n[0]*math.Pi/180*s
+			cam.Pitch = p0 + n[1]*math.Pi/180*s
+			cam.Dist = d0 * math.Pow(n[2], s)
+			return i >= frames
+		}
+	case "cursor":
+		// cursor:off hides the scripted cursor in a video, cursor:on shows it
+		c.noCursor = arg == "off"
 	default:
 		_ = a
 		return false
@@ -249,6 +277,7 @@ func (c *captureRun) clicks(btn int32, n int) {
 var keyNames = map[string]imgui.Key{
 	"escape": imgui.KeyEscape, "enter": imgui.KeyEnter, "delete": imgui.KeyDelete, "tab": imgui.KeyTab,
 	"backspace": imgui.KeyBackspace, "up": imgui.KeyUpArrow, "down": imgui.KeyDownArrow, "f1": imgui.KeyF1,
+	"end": imgui.KeyEnd, "home": imgui.KeyHome, "left": imgui.KeyLeftArrow, "right": imgui.KeyRightArrow,
 	"num0": imgui.KeyKeypad0, "num1": imgui.KeyKeypad1, "num3": imgui.KeyKeypad3, "num5": imgui.KeyKeypad5, "num7": imgui.KeyKeypad7,
 }
 
@@ -313,7 +342,7 @@ func (c *captureRun) drawCursor() {
 		c.ripple -= 0.07
 	}
 	m := io.MousePos()
-	if m.X > -1e6 {
+	if m.X > -1e6 && !c.noCursor {
 		pts := []imgui.Vec2{{X: 0, Y: 0}, {X: 0, Y: 17}, {X: 4.5, Y: 13}, {X: 8, Y: 20}, {X: 10.5, Y: 19}, {X: 7, Y: 12}, {X: 12.5, Y: 12}}
 		var poly []imgui.Vec2
 		for _, p := range pts {
