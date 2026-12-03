@@ -284,6 +284,7 @@ func (a *App) assemblyProperties(f *doc.Feature) bool {
 		a.screwProperties(f)
 		a.fastenerProperties(f)
 		a.groundedProperty(f)
+		a.componentDynamics(f)
 		if j := a.jointedBy(f.ID); j != 0 {
 			imgui.TextWrapped(fmt.Sprintf("Placed by %s (its placement here comes first).", a.featName(j)))
 		}
@@ -340,6 +341,7 @@ func (a *App) assemblyProperties(f *doc.Feature) bool {
 			imgui.SeparatorText("Motion")
 			a.limitProperties(f, motion)
 			a.motionSlider(f, motion)
+			a.jointDynamics(f, motion)
 		}
 		return true
 	}

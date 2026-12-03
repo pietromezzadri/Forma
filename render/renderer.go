@@ -26,15 +26,16 @@ type Paint struct {
 	HoverColor mgl32.Vec4
 	Hover      uint32 // local ID drawn in HoverColor (0: none)
 	Width      float32
-	Dash       float32    // world units per dash period, 0 = solid
-	DepthBias  float32    // how far lines and points are pulled toward the camera (see depthBias)
-	IDBase     uint32     // OR'ed into IDs in the pick pass
-	OnTop      bool       // drawn over everything (no depth test)
-	NoDepth    bool       // faces: drawn without writing depth (see-through: what is behind still shows)
-	CullBack   bool       // faces: their backs left out (a see-through body's far side isn't drawn red)
-	Behind     bool       // faces: drawn at the far plane, so only where nothing else is (a see-through body in the ID buffer)
-	Offset     mgl32.Vec3 // moves what is drawn (a component in an exploded view)
-	Glow       mgl32.Vec3 // faces: light they give off, added past the shading (a lit LED)
+	Dash       float32     // world units per dash period, 0 = solid
+	DepthBias  float32     // how far lines and points are pulled toward the camera (see depthBias)
+	IDBase     uint32      // OR'ed into IDs in the pick pass
+	OnTop      bool        // drawn over everything (no depth test)
+	NoDepth    bool        // faces: drawn without writing depth (see-through: what is behind still shows)
+	CullBack   bool        // faces: their backs left out (a see-through body's far side isn't drawn red)
+	Behind     bool        // faces: drawn at the far plane, so only where nothing else is (a see-through body in the ID buffer)
+	Offset     mgl32.Vec3  // moves what is drawn (a component in an exploded view)
+	Model      *mgl32.Mat4 // turns and moves it first (a part in a motion study); nil: as it is
+	Glow       mgl32.Vec3  // faces: light they give off, added past the shading (a lit LED)
 }
 
 type Renderer struct {
@@ -146,6 +147,11 @@ func (r *Renderer) common(s *Shader, v View, p Paint, pick bool) {
 	}
 	s.Vec4("uClip", clip)
 	s.Vec3("uOffset", p.Offset)
+	if p.Model != nil {
+		s.Mat4("uModel", *p.Model)
+	} else {
+		s.Mat4("uModel", mgl32.Ident4())
+	}
 	if pick {
 		s.Uint("uIDBase", p.IDBase)
 		return

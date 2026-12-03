@@ -393,6 +393,12 @@ func (a *App) elecStudy() *doc.Study {
 		a.elec.study, a.elec.playing = nil, false // the design was replaced (undo, open)
 	}
 	if a.elec.study == nil && f != nil && f.Err == "" {
+		// the motion study runs the circuit with the mechanism (M17): the
+		// motors feel what they drive; failing that, the kinematic study
+		if mo := a.motionEnsure(); mo != nil && mo.Study != nil && mo.Study.F == f {
+			a.elec.study = mo.Study
+			return a.elec.study
+		}
 		st, err := a.doc.D.NewStudy(f)
 		if err != nil {
 			a.notify("Motion study: %v", err)
@@ -411,10 +417,22 @@ func (a *App) elecPlay(on bool) {
 		a.stopAnimation()
 	}
 	a.elec.playing, a.elec.last = on, time.Now()
+	if a.elecInMotion() {
+		a.motion.playing, a.motion.last = on, time.Now()
+	}
+}
+
+// elecInMotion: the circuit runs inside the motion study.
+func (a *App) elecInMotion() bool {
+	return a.motion.mo != nil && a.elec.study != nil && a.motion.mo.Study == a.elec.study
 }
 
 // elecReset ends the study, putting the joints back.
 func (a *App) elecReset() {
+	if a.elecInMotion() {
+		a.motionDrop()
+		return
+	}
 	st := a.elec.study
 	a.elec.study, a.elec.playing = nil, false
 	if st != nil && a.doc.D.Feature(st.F.ID) == st.F {
@@ -431,6 +449,10 @@ func (a *App) elecTick() {
 	st := a.elecStudy()
 	if st == nil {
 		a.elec.playing = false
+		return
+	}
+	if a.elecInMotion() {
+		a.motion.playing = true // motionTick runs it with the mechanism
 		return
 	}
 	now := time.Now()

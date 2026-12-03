@@ -62,18 +62,19 @@ func init() {
 		Terms: []string{"SIG", "V+", "GND"}, Role: map[string]string{"signal": "SIG"},
 		About:  "9 g, 180°, 0.1 s for 60° at 4.8 V; signal 544–2400 µs (the Servo library's range)",
 		Pins:   []string{"signal"},
-		Params: []Param{{"Range", "°", 180}, {"Speed", "°/s", 600}, {"Min pulse", "µs", 544}, {"Max pulse", "µs", 2400}, {"Start", "°", 90}},
+		Params: []Param{{"Range", "°", 180}, {"Speed", "°/s", 600}, {"Min pulse", "µs", 544}, {"Max pulse", "µs", 2400}, {"Start", "°", 90}, {"Stall torque", "N·m", 0.18}},
 		make: func(n string, pin map[string]avr.Pin, p map[string]float64) Part {
 			s := SG90(n, pin["signal"])
 			s.Range, s.Speed, s.MinUs, s.MaxUs = p["Range"], p["Speed"], p["Min pulse"], p["Max pulse"]
 			s.Angle, s.Target = p["Start"], p["Start"]
+			s.StallTorque = p["Stall torque"]
 			return s
 		}})
 	add(&Model{ID: "mg996r", Kind: "servo", Label: "MG996R servo", Drives: true,
 		Terms: []string{"SIG", "V+", "GND"}, Role: map[string]string{"signal": "SIG"},
 		About:  "55 g metal-gear servo, 180°, 0.17 s for 60° at 6 V",
 		Pins:   []string{"signal"},
-		Params: []Param{{"Range", "°", 180}, {"Speed", "°/s", 350}, {"Min pulse", "µs", 544}, {"Max pulse", "µs", 2400}, {"Start", "°", 90}},
+		Params: []Param{{"Range", "°", 180}, {"Speed", "°/s", 350}, {"Min pulse", "µs", 544}, {"Max pulse", "µs", 2400}, {"Start", "°", 90}, {"Stall torque", "N·m", 1.0}},
 		make:   Library["sg90"].make})
 	add(&Model{ID: "tt-motor", Kind: "motor", Label: "TT gear motor", Drives: true,
 		Terms:  []string{"1", "2"},

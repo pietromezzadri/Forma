@@ -128,11 +128,25 @@ as PDF, SVG or DXF.</td>
   the von Mises stress or displacement painted on the deformed part with
   the maximum stress and the safety factor (checked against beam theory
   and a plate with a hole).
+- **Motion studies.** The parts as rigid bodies, their mass and inertia
+  from their solids and a density (PLA unless you give one), under
+  gravity and joined by their joints. Each joint can have a spring, a
+  damper, bearing friction and a drive (a speed or a position, with the
+  most force it has), and holds its limits. Parts touch each other and the
+  floor, hollow ones too: a deck in its box, a lid closing on it. A
+  revolute joint can be a wheel rolling on the floor with its tyre's grip.
+  With a circuit, its motors and servos feel what they drive: a motor's
+  speed comes from the mechanism and its torque from its speed curve, so a
+  load slows it and a stop stalls it (it then draws its stall current); a
+  servo holds its position as hard as its stall torque lets it. A car run
+  by its Arduino sketch drives across the floor. Run, pause and reset in
+  the Motion window, or keep the joints where the study left them.
 - **Electronics.** An Arduino Uno emulated in Go (the ATmega328P with its
   timers, serial port and ADC) runs a real compiled sketch (a `.hex`, or an
   `.ino` built with arduino-cli). Servos, gear motors, motor drivers,
   batteries, pots, buttons and LEDs from a small library are wired to its
-  pins, and their shafts drive the assembly's joints in a motion study:
+  pins, and their shafts drive the assembly's joints in a motion study
+  (feeling what they turn, see Motion studies):
   run it, turn a pot, press a button (or hold the mouse on its 3D model),
   watch the LEDs light, read the serial monitor. The parts
   also come as 3D models (Uno, SG90, TT motor, AA holder, driver boards,
@@ -318,7 +332,8 @@ PNGs to `captures/out/`. The images above come from that script. See
   boolean), clearance on any inlay, and booleans 2–3× faster. Left: more
   speed ([K3](docs/LIMITATIONS.md)).
 - **M13 assembly** (done): a bill of materials, exploded views,
-  grounding, joint limits. Left: rigid groups, contact, motion studies.
+  grounding, joint limits. Left: rigid groups (contact and motion studies
+  came with M17).
 - **M14 simulation** (done): static stress analysis — a part filled with
   quadratic tetrahedra, faces held fixed and loaded (force or pressure),
   materials, von Mises stress and displacement plotted on the deformed
@@ -328,9 +343,9 @@ PNGs to `captures/out/`. The images above come from that script. See
   [docs/ELECTRONICS.md](docs/ELECTRONICS.md)): the real Arduino firmware run
   on an emulated ATmega328P, wired to battery, driver, motor and servo
   models that drive the assembly's joints over time (a code-driven motion
-  study), and the parts as 3D components. Left: a car that drives on the
-  floor (dynamics, wheel contact), loads from the mechanism back on the
-  motors, SPI / I2C parts (Wokwi diagrams are read since M21).
+  study), and the parts as 3D components. Since M17 the mechanism pushes
+  back on the motors and a car drives on the floor. Left: SPI / I2C parts
+  (Wokwi diagrams are read since M21).
   Circuit-level SPICE simulation is left to KiCad / LTspice.
 - **M16 drawings** (done): sheets with orthographic and isometric views,
   hidden lines, sections, centre lines, dimensions that follow the model,
@@ -342,9 +357,16 @@ PNGs to `captures/out/`. The images above come from that script. See
   (done). Left: curved faces fitted to imported meshes,
   slicer settings in the file, splitting
   along a sketch or a curved face ([X1, E8](docs/LIMITATIONS.md)).
-- **M17 car dynamics** (planned): rigid-body dynamics and wheel contact, so
-  a car run by its Arduino sketch drives on the floor, and loads from the
-  mechanism back on its motors ([EL6](docs/LIMITATIONS.md)).
+- **M17 dynamics** (done): motion studies with rigid-body dynamics in
+  joint coordinates — gravity; joint springs, dampers, friction, drives
+  and limits; contact between parts (hollow ones too) and with the floor;
+  wheels — and the circuit's motors and servos coupled to the mechanism,
+  so a car run by its Arduino sketch drives on the floor and a stall shows
+  in the motor's current. Examples: a spring-loaded deck box and a car
+  (`captures/data/deck_box.forma`, `motion_car.forma`). Left: a timeline
+  of a run to scrub through, loops of joints, bouncing, contact for very
+  thin or very fast parts, wheels on anything but the floor
+  ([D1–D8, EL7](docs/LIMITATIONS.md)).
 - **M18 scripted parts** (planned): parts written in Starlark, with
   parameters, as a step in the timeline like any feature.
 - **M19 fillet upgrades** (0.4.0, mostly done): ball corners where three
@@ -374,6 +396,10 @@ PNGs to `captures/out/`. The images above come from that script. See
   3D models along a path you shape, as thick as their gauge and coloured as
   the wire, checked for clashes and tight bends, following the parts as
   they move, with cut lengths in the parts list and a wire list.
+- **M23 mechanisms** (planned): spur gears and racks with involute teeth,
+  links between two joints (a gear pair, a rack and pinion, a cam and its
+  follower) so driving one moves the other, and springs as parts that
+  stretch between their ends.
 
 ## Stack
 

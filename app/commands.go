@@ -320,6 +320,7 @@ func (a *App) registerCommands() *Commands {
 	a.registerOffsetCommands(c)
 	a.registerM13Commands(c)
 	a.registerSimCommands(c)
+	a.registerMotionCommands(c)
 	a.registerElecCommands(c)
 	a.registerCodeCommands(c)
 	return c

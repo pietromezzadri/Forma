@@ -1,0 +1,22 @@
+{
+  "width": 1600, "height": 900, "out": "out/m17",
+  "shots": [
+    {"name": "a_deck_closed", "frames": 6, "do": [
+      "file.open:captures/data/deck_box.forma", "camto:120,-28", "wait:20", "view.fit", "wait:4",
+      "motion.open", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "b_deck_opening", "frames": 4, "do": [
+      "motion.run", "wait:15", "motion.pause", "wait:2"
+    ]},
+    {"name": "c_deck_open", "frames": 4, "do": [
+      "motion.run", "wait:60", "motion.pause", "wait:2", "log"
+    ]},
+    {"name": "d_car_start", "frames": 6, "do": [
+      "motion.reset", "key:escape", "file.open:captures/data/motion_car.forma", "camto:120,-25", "wait:20", "view.fit",
+      "move:vp:0.5,0.5@1", "wheel:-3@2", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "e_car_driving", "frames": 4, "do": [
+      "motion.run", "wait:27", "motion.pause", "wait:2"
+    ]}
+  ]
+}

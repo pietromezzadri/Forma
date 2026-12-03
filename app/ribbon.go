@@ -311,6 +311,7 @@ func (a *App) partRibbon(r *ribbon) {
 	r.cmd("assemble.explode", icExplode, "Explode", a.m13.showExplode)
 	r.cmd("assemble.bom", icBOM, "BOM", a.m13.showBOM)
 	r.cmd("electronics.open", icCircuit, "Circuit", a.elec.open)
+	r.cmd("motion.open", icMotion, "Motion", a.motion.open)
 	r.end("Assemble")
 
 	r.group()

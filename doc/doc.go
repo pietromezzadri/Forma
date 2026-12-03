@@ -174,6 +174,8 @@ type Document struct {
 	// Drawings are the design's drawing sheets (M16): made from its
 	// bodies whenever they are shown, so only what is on them is kept.
 	Drawings []*drawing.Sheet `json:"drawings,omitempty"`
+	// Motion holds the motion study's settings (M17).
+	Motion *MotionSettings `json:"motion,omitempty"`
 
 	// Bodies are the design's bodies after the last feature in play.
 	Bodies []*BodyRef `json:"-"`

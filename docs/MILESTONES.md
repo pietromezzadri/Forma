@@ -1103,3 +1103,79 @@ What each milestone added, in the order they were built. The current gaps are in
   changes asks to Save, Don't save or Cancel (`app/close_dialog.go`), and
   so do New design, Open and Recover autosave (`whenSaved`; a capture
   script's commands go straight through, `asked:<command>` asks).
+
+## M17: dynamics (done)
+
+- **The physics** (`dyn/`, pure Go, tested headless): rigid bodies in joint
+  coordinates — a revolute joint is its angle, a slider its distance, a
+  cylindrical both, a rigid one nothing, a part joined to nothing six free
+  degrees of freedom — so the joints never come apart and the state is
+  what the design's joint inputs hold. Each 1 ms step builds the whole
+  mechanism's mass matrix from every body's Jacobian, takes the velocity
+  terms (Coriolis, gyroscopic) by differencing over a short step at the
+  mean of the old and new rates, solves with the joints' springs, dampers,
+  armatures and motor slopes implicit (stable at any stiffness), and
+  steps drift–kick–drift (a double pendulum keeps its energy to 0.02 %).
+  Limits, bearing friction, drives (speed, or position at a top speed,
+  both with a force limit; a drive and its bearing's friction solved
+  together, so a weak drive stalls rather than turning backwards) and
+  contacts are rows of a projected Gauss–Seidel solve. Ported in spirit
+  from Attalo's sequential-impulse solver; the reduced coordinates are
+  new.
+- **Contact** (`dyn/contact.go`): each part's solid as a signed distance
+  field (exact within 2.5 cells of the skin, the sign from counting the
+  skin's crossings along each grid column, so hollow parts work) and
+  points over its skin; a part's points inside another's field, or below
+  the floor, are contacts (the deepest of a pair kept, spread out), with a
+  normal row and two friction rows bounded by the cone. **Wheels**
+  (`dyn/wheel.go`): a revolute joint marked Wheel touches the floor at the
+  bottom of its tyre's circle with its grip.
+- **From a design** (`doc/motion.go`): the parts are what move together (a
+  component, or a body of the design's own), their mass, COM and inertia
+  from `brep.Mass` at the study's density (PLA) or the component's own;
+  grounded parts and, unless Loose parts fall, parts joined to nothing are
+  fixed; the last active joint moving a part is its joint (warned: a part
+  moved by two, a joint before its parent's, a loop). Joints take new
+  inputs (`MotionJointInputs`: Spring, Spring free, Damping, Friction,
+  Drive, Drive value / speed / force, Wheel, Grip; a joint without them
+  reads the defaults). The floor is under the design's lowest point. The
+  settings (`Document.Motion`: gravity, floor, contact, loose parts,
+  density, friction) are saved with the design.
+- **Motors and servos** (`elec`: `Motor.Coupled`, `Torque`, `Constants`;
+  `Servo.Coupled`, `StallTorque`): with a circuit, the study runs the
+  board and its parts in step with the mechanism. A motor's shaft speed
+  and angle come from its joint (through the drive's ratio), and its
+  torque k(V − kω)/R goes back on the joint as a force and an implicit
+  slope, with a small rotor inertia; a servo's signal becomes a position
+  drive at its speed and stall torque (0.18 N·m for an SG90, 1 N·m for an
+  MG996R).
+- **The app** (`app/motion_ui.go`): the ribbon's Motion button opens the
+  Motion study window — Run / Pause, Reset, Keep (the joints' values
+  written into the design), a speed, what the run is doing (time,
+  contacts, the circuit's parts), the settings and the moving parts with
+  their masses. Parts are drawn where the study has them by a model
+  matrix on every body's paint (`render.Paint.Model`, `uModel` in the
+  shaders), without regenerating. The Electronics window's Run runs the
+  same study. A joint's Properties have a Dynamics section, a
+  component's a Density. Commands `motion.open`, `run`, `pause`, `reset`,
+  `keep`, `set` (`gravity=0`, `floor=1`, `fall=1`, `contact=0`,
+  `density=1.24`, `friction=0.5`).
+- **Examples** (`doc/examples_motion.go`, written by
+  `go run ./tools/motionexamples` to `captures/data/`): the deck box — a
+  3 mm box, a lid hinged at the back with a position drive to 105° at
+  60°/s, a platform on a slider with a 0.06 N/mm spring and the deck on it
+  rigidly; opened, the deck rises 24 mm to its stop — and a car on four
+  wheels, the rear two on TT motors behind TB6612s, run by the motor test
+  sketch: forward at half speed for a second, then back at full speed.
+- Tests: `dyn/dyn_test.go` (a pendulum's and a spring's periods, free fall,
+  a limit carrying a rod's weight, a double pendulum's energy, drives
+  spinning up at their torque and against friction, a position drive
+  holding against gravity, a tumbling brick keeping its momentum),
+  `dyn/contact_test.go` (the field, a cube settling on the floor and
+  sliding to a stop at μg, a cube on a cube, a cube in a cup, a cart
+  rolling without slipping), `doc/motion_test.go` (a pin falling to its
+  limit, hanging on a spring, turned by a servo, a servo stalled by a stiff
+  bearing, a motor spinning and stalling at its stall current),
+  `doc/motion_examples_test.go` (the deck rising to its stop without going
+  through the lid, the car driving forward then back). Captures
+  `captures/m17.json`, `captures/m17_arm.json`.

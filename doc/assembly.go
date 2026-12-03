@@ -21,7 +21,16 @@ var (
 	// ComponentInputs: the source file's name and the placement (as Move's).
 	ComponentInputs = append([][2]string{{"File", ""}, {"Grounded", "0"}}, MoveInputs...)
 	JointInputs     = [][2]string{{"Type", "Rigid"}, {"Angle", "0"}, {"Distance", "0"}, {"Flip", "0"}}
-	JointTypes      = []string{"Rigid", "Revolute", "Slider", "Cylindrical"}
+	// MotionJointInputs are a joint's settings for motion studies (M17),
+	// in its own units (°, mm): a spring (rate N/mm or N·mm/°, free at),
+	// damping, bearing friction (N or N·mm), a drive (None, Speed or
+	// Position: its value, its top speed, its most force), a wheel rolling on
+	// the floor with its grip. Kept apart from JointInputs: a joint made
+	// before them has none, and they read as their defaults.
+	MotionJointInputs = [][2]string{{"Spring", "0"}, {"Spring free", "0"}, {"Damping", "0"}, {"Friction", "0"},
+		{"Drive", "None"}, {"Drive value", "0"}, {"Drive speed", "0"}, {"Drive force", "0"}, {"Wheel", "0"}, {"Grip", "0.9"}}
+	DriveModes = []string{"None", "Speed", "Position"}
+	JointTypes = []string{"Rigid", "Revolute", "Slider", "Cylindrical"}
 )
 
 // JointRef is where a joint attaches: a face (its centre and normal, or a

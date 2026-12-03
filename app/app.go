@@ -66,6 +66,7 @@ type App struct {
 	asm        assemblyState
 	m13        m13State
 	sim        simState
+	motion     motionState
 	elec       elecState
 	code       codeEditor
 	postQueue
@@ -241,6 +242,7 @@ func (a *App) frame() {
 func (a *App) buildUI() {
 	a.animateJoint()
 	a.elecTick()
+	a.motionTick()
 	a.mainMenu()
 	a.toolbar()
 	a.statusBar()
@@ -258,6 +260,7 @@ func (a *App) buildUI() {
 	a.bomWindow()
 	a.explodeWindow()
 	a.simWindow()
+	a.motionWindow()
 	a.elecWindow()
 	a.wiringWindow()
 	a.closeDialog()

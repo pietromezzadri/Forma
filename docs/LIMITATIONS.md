@@ -310,7 +310,8 @@ new ones as features land.
   file, change it, save, Update).
 - **A2 Joints** are rigid, revolute, slider and cylindrical only (no ball,
   planar or pin-in-slot); limits (M13) only hold the motion input within
-  a range, they don't stop parts meeting; no contact, no motion study.
+  a range, they don't stop parts meeting (contact is in motion studies
+  only, M17).
   Each joint moves its second component once, in timeline order: there is
   no solver, so loops (a four-bar linkage) can't be closed, and a component
   moved by two joints ends up where the later one puts it.
@@ -383,10 +384,13 @@ new ones as features land.
   inductance, current limit or driver heating), a servo has no load or
   overshoot, a battery is a voltage behind a resistance with no discharge.
 - **EL5 Speed:** about 3.7× real time for a busy sketch.
-- **EL6 The study is kinematic:** a shaft sets its joint, but the
-  mechanism puts nothing back on it — a motor's load and inertia are its
-  figures, not what it drives; a joint held at a limit doesn't stall the
-  motor or the servo; no gravity, contact or a car rolling on the floor.
+- ~~EL6 The study is kinematic~~ (M17: the motion study runs the
+  circuit with the mechanism — a motor's speed comes from what it turns
+  and its torque goes into it, a stop stalls it, a servo is held by its
+  stall torque, a car rolls on the floor; see D1–D8). Still: a motor's
+  gearbox and rotor are one small inertia and no friction of their own
+  (its figures' Inertia and Load aren't used in a motion study), and
+  without the motion study (if it can't be built) the kinematic one runs.
 - **EL7 A study isn't kept:** no timeline of a run to scrub back through,
   no plot of a part over time, no export of the motion; a study ends when
   the circuit is edited, and the design's undo history sees the joints
@@ -416,6 +420,38 @@ new ones as features land.
   joins by where it sits), and wire routes and positions aren't kept.
   No KiCad netlist, one board per circuit, an Uno only, and the wires
   aren't cables in the assembly yet (M22).
+
+## Motion studies (`dyn/`, `doc/motion.go`, `app/motion_ui.go`; M17)
+
+- **D1 Contact is sampled:** each part's solid is a distance field on a
+  grid (about 400 000 cells, 0.3–3 mm each) and points spread over its
+  skin (2 mm apart or more, about 3000 a part). A wall thinner than a
+  cell or a feature smaller than the points' spacing can be missed or
+  catch; a sharp edge sliding over a face can judder; a part's bodies that
+  overlap each other confuse its field.
+- **D2 No bounce:** contacts and limits are inelastic, and their overlap is
+  worked off a little each step (a part can sit 0.05 mm into another, a
+  joint a hundredth of a millimetre or degree past its limit). A joint's
+  two parts never touch each other.
+- **D3 The joints are a tree:** no loops (a four-bar linkage); a part moved
+  by two joints takes the later one; a joint that comes before the joint
+  moving the part it is on is left out (a warning says which).
+- **D4 Wheels roll on the floor only:** a flat plane under the design's
+  lowest point, no ramps, no other parts; one contact at the bottom of the
+  tyre's circle with Coulomb grip (no slip curve, no rolling resistance).
+- **D5 Loose parts:** a part joined to nothing either stays where it is or
+  falls (Loose parts fall, for the whole study); a free part touches
+  things by its points like the rest, so piles of loose parts settle
+  slowly.
+- **D6 Speed:** 1 ms steps, about five times real time on the examples; many
+  moving parts or many contacts slow it, and a thin part moving fast can
+  pass through another between steps.
+- **D7 What a joint can carry:** a spring, damper, friction and drive act on
+  its own coordinate (a cylindrical joint's angle); no spring between two
+  points of two parts, no gears, racks or cams linking joints (M23).
+- **D8 Materials:** one density a part (the study's or the component's own,
+  not a body's), one friction coefficient a pair (the root of the two
+  parts', the floor 0.7); a study isn't kept with its time line (EL7).
 
 ## Drawings (`drawing/`, `app/drawing_ui.go`; M16)
 

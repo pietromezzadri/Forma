@@ -442,6 +442,7 @@ func (a *App) renderScene() {
 		xray := b.F.XRay
 		g := b.upload()
 		off := a.explodeOffset(doc.ExplodeGroup(b.Comp, b.ID))
+		mdl := a.motionMat(doc.ExplodeGroup(b.Comp, b.ID))
 		if g == nil {
 			continue
 		}
@@ -459,7 +460,7 @@ func (a *App) renderScene() {
 		if a.hover.Kind == KindFace && a.hover.Item == b.ID {
 			hoverFace = uint32(a.hover.Local)
 		}
-		r.DrawFaces(v, g.faces, render.Paint{Offset: off, Color: col, HoverColor: mgl32.Vec4{1, 0.65, 0.25, 0.45}, Hover: hoverFace, NoDepth: xray, CullBack: xray}, false)
+		r.DrawFaces(v, g.faces, render.Paint{Offset: off, Model: mdl, Color: col, HoverColor: mgl32.Vec4{1, 0.65, 0.25, 0.45}, Hover: hoverFace, NoDepth: xray, CullBack: xray}, false)
 		if glow := a.ledGlow(b.F.ID); glow > 0 {
 			// an LED's lens lit by the running sketch (its flange and legs
 			// keep their colour)
@@ -472,7 +473,7 @@ func (a *App) renderScene() {
 			m := doc.PartModels["led"]
 			for _, fc := range b.Body.Faces() {
 				if m.LitFace(fc.Name) {
-					r.DrawFaceRange(v, g.faces, uint32(fc.ID), render.Paint{Offset: off, Color: lit, Glow: emit, NoDepth: xray, CullBack: xray})
+					r.DrawFaceRange(v, g.faces, uint32(fc.ID), render.Paint{Offset: off, Model: mdl, Color: lit, Glow: emit, NoDepth: xray, CullBack: xray})
 				}
 			}
 		}
@@ -482,7 +483,7 @@ func (a *App) renderScene() {
 				if xray {
 					sc[3] = 0.4
 				}
-				r.DrawFaceRange(v, g.faces, uint32(s.Local), render.Paint{Offset: off, Color: sc, NoDepth: xray, CullBack: xray})
+				r.DrawFaceRange(v, g.faces, uint32(s.Local), render.Paint{Offset: off, Model: mdl, Color: sc, NoDepth: xray, CullBack: xray})
 			}
 		}
 		hoverEdge := uint32(0)
@@ -496,13 +497,13 @@ func (a *App) renderScene() {
 		if xray {
 			// the edges behind, faint and dashed, then the ones in sight
 			hc := mgl32.Vec4{0.2, 0.32, 0.5, 0.45}
-			r.DrawLines(v, g.edges, render.Paint{Offset: off, Color: hc, Width: 1.2 * px, Dash: wpp * 9, OnTop: true}, false)
+			r.DrawLines(v, g.edges, render.Paint{Offset: off, Model: mdl, Color: hc, Width: 1.2 * px, Dash: wpp * 9, OnTop: true}, false)
 			ec = mgl32.Vec4{0.15, 0.28, 0.48, 0.9}
 		}
-		r.DrawLines(v, g.edges, render.Paint{Offset: off, Color: ec, HoverColor: colHover, Hover: hoverEdge, Width: 1.6 * px, DepthBias: 1e-5}, false)
+		r.DrawLines(v, g.edges, render.Paint{Offset: off, Model: mdl, Color: ec, HoverColor: colHover, Hover: hoverEdge, Width: 1.6 * px, DepthBias: 1e-5}, false)
 		for _, s := range a.sel {
 			if s.Kind == KindEdge && s.Item == b.ID {
-				r.DrawLineRange(v, g.edges, uint32(s.Local), render.Paint{Offset: off, Color: colSelect, Width: 3.2 * px, DepthBias: 2e-5})
+				r.DrawLineRange(v, g.edges, uint32(s.Local), render.Paint{Offset: off, Model: mdl, Color: colSelect, Width: 3.2 * px, DepthBias: 2e-5})
 			}
 		}
 		for _, ref := range append([]Ref{a.hover}, a.sel...) {
@@ -511,7 +512,7 @@ func (a *App) renderScene() {
 				if ref == a.hover {
 					c = colHover
 				}
-				r.DrawPoint(v, g.verts, uint32(ref.Local), render.Paint{Offset: off, Color: c, Width: 9 * px, DepthBias: 3e-5})
+				r.DrawPoint(v, g.verts, uint32(ref.Local), render.Paint{Offset: off, Model: mdl, Color: c, Width: 9 * px, DepthBias: 3e-5})
 			}
 		}
 	}
@@ -543,6 +544,7 @@ func (a *App) renderScene() {
 		type xrayPick struct {
 			b    *BodyItem
 			off  mgl32.Vec3
+			mdl  *mgl32.Mat4
 			slot int
 		}
 		var seeThrough []xrayPick
@@ -552,20 +554,21 @@ func (a *App) renderScene() {
 			}
 			slot := vp.slots.slot(b.ID)
 			off := a.explodeOffset(doc.ExplodeGroup(b.Comp, b.ID))
+			mdl := a.motionMat(doc.ExplodeGroup(b.Comp, b.ID))
 			// a see-through body's faces let clicks through to what is inside
 			// (its edges and corners still pick)
 			if !b.F.XRay {
-				r.DrawFaces(v, b.gpu.faces, render.Paint{Offset: off, IDBase: idBase(KindFace, slot)}, true)
+				r.DrawFaces(v, b.gpu.faces, render.Paint{Offset: off, Model: mdl, IDBase: idBase(KindFace, slot)}, true)
 			} else {
-				seeThrough = append(seeThrough, xrayPick{b, off, slot})
+				seeThrough = append(seeThrough, xrayPick{b, off, mdl, slot})
 			}
-			r.DrawLines(v, b.gpu.edges, render.Paint{Offset: off, IDBase: idBase(KindEdge, slot), Width: 7 * px, DepthBias: 1e-5}, true)
-			r.DrawPoints(v, b.gpu.verts, render.Paint{Offset: off, IDBase: idBase(KindVertex, slot), Width: 12 * px, DepthBias: 2e-5}, true)
+			r.DrawLines(v, b.gpu.edges, render.Paint{Offset: off, Model: mdl, IDBase: idBase(KindEdge, slot), Width: 7 * px, DepthBias: 1e-5}, true)
+			r.DrawPoints(v, b.gpu.verts, render.Paint{Offset: off, Model: mdl, IDBase: idBase(KindVertex, slot), Width: 12 * px, DepthBias: 2e-5}, true)
 		}
 		// ...but where nothing is behind them, they pick themselves, so a
 		// see-through body can still be clicked (and turned solid again)
 		for _, x := range seeThrough {
-			r.DrawFaces(v, x.b.gpu.faces, render.Paint{Offset: x.off, IDBase: idBase(KindFace, x.slot), Behind: true, CullBack: true}, true)
+			r.DrawFaces(v, x.b.gpu.faces, render.Paint{Offset: x.off, Model: x.mdl, IDBase: idBase(KindFace, x.slot), Behind: true, CullBack: true}, true)
 		}
 	}
 	for _, s := range a.doc.Sketches {

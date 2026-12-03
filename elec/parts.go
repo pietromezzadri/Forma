@@ -110,6 +110,22 @@ type Motor struct {
 	Omega float64 // rad/s
 	Angle float64 // rad, from the start
 	amps  float64
+
+	// Coupled: the mechanism it drives is simulated (package dyn), which
+	// sets Omega and Angle; Step only works out the current, and the torque
+	// is what Torque says at that speed.
+	Coupled bool
+}
+
+// Constants are its back-EMF / torque constant k (V·s/rad = N·m/A) and its
+// winding's resistance R (Ω).
+func (m *Motor) Constants() (k, r float64) { return m.constants() }
+
+// Torque is what it turns its shaft with at speed omega and its voltage
+// now: k·(V − k·ω)/R (N·m).
+func (m *Motor) Torque(omega float64) float64 {
+	k, r := m.constants()
+	return k * (m.Volts - k*omega) / r
 }
 
 func (m *Motor) Label() string { return m.Name }
@@ -125,6 +141,10 @@ func (m *Motor) constants() (float64, float64) {
 
 func (m *Motor) Step(_ *Sim, dt float64) {
 	k, r := m.constants()
+	if m.Coupled {
+		m.amps = (m.Volts - k*m.Omega) / r
+		return
+	}
 	j := m.Inertia
 	if j <= 0 {
 		j = 2e-5
@@ -177,6 +197,23 @@ type Servo struct {
 	Target       float64
 	attached     bool
 	Unpowered    bool // its supply is off (net mode): it holds still
+
+	// StallTorque is the most it turns with (N·m; 0: the SG90's 0.18).
+	StallTorque float64
+	// Coupled: the mechanism it drives is simulated, which moves Angle;
+	// Step only reads the signal into Target.
+	Coupled bool
+}
+
+// Attached says a pulse has reached it (it holds its position from then on).
+func (v *Servo) Attached() bool { return v.attached }
+
+// Stall is its stall torque (N·m).
+func (v *Servo) Stall() float64 {
+	if v.StallTorque > 0 {
+		return v.StallTorque
+	}
+	return 0.18
 }
 
 // SG90 is the small blue micro servo: 180°, 0.1 s for 60° at 4.8 V.
@@ -203,6 +240,9 @@ func (v *Servo) Step(s *Sim, dt float64) {
 			v.attached = true
 			break
 		}
+	}
+	if v.Coupled {
+		return
 	}
 	step := v.Speed * dt
 	d := v.Target - v.Angle

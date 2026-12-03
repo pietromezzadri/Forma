@@ -11,14 +11,16 @@ uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec4 uClip; // a section: kept where dot(xyz, p) + w >= 0
 uniform vec3 uOffset; // moves the drawing (an exploded view)
+uniform mat4 uModel;  // turns and moves it first (a part in a motion study)
 out vec3 vNrm;
 out vec3 vViewPos;
 flat out uint vID;
 void main() {
-	gl_ClipDistance[0] = dot(uClip.xyz, (aPos + uOffset)) + uClip.w;
-	vec4 vp = uView * vec4((aPos + uOffset), 1.0);
+	vec3 w = (uModel * vec4(aPos, 1.0)).xyz + uOffset;
+	gl_ClipDistance[0] = dot(uClip.xyz, w) + uClip.w;
+	vec4 vp = uView * vec4(w, 1.0);
 	vViewPos = vp.xyz;
-	vNrm = mat3(uView) * aNrm;
+	vNrm = mat3(uView) * mat3(uModel) * aNrm;
 	vID = aID;
 	gl_Position = uProj * vp;
 }`
@@ -81,13 +83,15 @@ uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec4 uClip;
 uniform vec3 uOffset;
+uniform mat4 uModel;
 flat out uint gID;
 out float gDist;
 void main() {
 	gID = aID;
 	gDist = aDist;
-	gl_ClipDistance[0] = dot(uClip.xyz, (aPos + uOffset)) + uClip.w;
-	gl_Position = uProj * uView * vec4((aPos + uOffset), 1.0);
+	vec3 w = (uModel * vec4(aPos, 1.0)).xyz + uOffset;
+	gl_ClipDistance[0] = dot(uClip.xyz, w) + uClip.w;
+	gl_Position = uProj * uView * vec4(w, 1.0);
 }`
 
 const lineGeom = `#version 410 core
@@ -282,11 +286,13 @@ uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec4 uClip;
 uniform vec3 uOffset; // moves the drawing (an exploded view)
+uniform mat4 uModel;
 flat out uint vID;
 void main() {
 	vID = aID;
-	gl_ClipDistance[0] = dot(uClip.xyz, (aPos + uOffset)) + uClip.w;
-	gl_Position = uProj * uView * vec4((aPos + uOffset), 1.0);
+	vec3 w = (uModel * vec4(aPos, 1.0)).xyz + uOffset;
+	gl_ClipDistance[0] = dot(uClip.xyz, w) + uClip.w;
+	gl_Position = uProj * uView * vec4(w, 1.0);
 }`
 
 const flatFrag = `#version 410 core
