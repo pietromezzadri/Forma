@@ -1179,3 +1179,93 @@ What each milestone added, in the order they were built. The current gaps are in
   `doc/motion_examples_test.go` (the deck rising to its stop without going
   through the lid, the car driving forward then back). Captures
   `captures/m17.json`, `captures/m17_arm.json`.
+
+## M23: mechanisms (done)
+
+- **Gears and racks** (`ops/gear.go`, `doc/gears.go`): involute spur gears
+  and racks as primitives — module, teeth, pressure angle, backlash (taken
+  off each tooth at the pitch circle, a printing clearance), a sector of
+  teeth, a phase, a bore, thickness and axis. A flank is the base circle's
+  involute drawn as four cubic Béziers (within a micron or two of the true
+  curve), the tip an arc of the addendum circle, the root an arc 1.25
+  modules in, joined by a radial line where the base circle lies outside
+  it. A gear's panel gives its pitch and tip diameters and what it meshes
+  with. Tests: `ops/gear_test.go` (flanks are involutes, the solid is
+  valid, two gears and a rack and pinion mesh without overlapping).
+- **Links** (`doc/links.go`, `NewLink`; Assemble → Mechanism → Link, or
+  the joint panel's "Link: X drives Y" with two joints picked): a gear
+  pair, a rack and pinion or a cam and its follower. The ratio ("auto") is
+  worked out from the gears on the joints' axes — opposite ways for two
+  external gears, the pinion's pitch radius in mm a radian for a rack — or
+  typed in; the offset is set when the link is made so nothing jumps. A
+  cam's reach toward its follower is sampled over a turn from the driver's
+  solid. Before every regeneration the follower's motion input is written
+  from the driver's (`applyLinks`), so the joint's slider, Play and the
+  motion study all carry it through; the joint panel says "Driven by".
+- **In a study** (`dyn/couple.go`, `doc/motion_links.go`): a `dyn.Couple`
+  holds the follower's coordinate to a function of the driver's (value and
+  slope): a row of the solver keeping the rates in step and pulling drift
+  back, one-sided for a cam (the follower may leave it, not go into it).
+  The two parts don't collide with each other; a follower's own drive is
+  dropped with a warning. Tests: `dyn/couple_test.go` (gears, a rack, a cam
+  tracked slowly and left behind at 60 rad/s), `doc/links_test.go` (a gear
+  pair in the design and in a study).
+- **Springs** (`doc/springs.go`; Assemble → Mechanism → Spring, or the
+  joint panel's "Add a spring" on a slider or cylindrical joint): a helical
+  compression spring between a point on the fixed part and one on the
+  moving part, its rate from its wire, diameter, coils and material
+  (k = G·d⁴ / 8·D³·n: steel, stainless, PLA, PETG), closed and ground ends.
+  It is drawn stretching and squashing between its ends as the joint moves
+  (in the design, by its joint's value; in a study, by a stretch of its
+  body along the axis, `springPose`) and acts on the joint like the joint's
+  own spring, the two added.
+- **Frame ends follow their part** (`BodyRef.Moved`, `movedOf`): a joint
+  end placed by a frame on one of the design's own bodies now follows the
+  joints that moved that body before it, as ends on edges and faces did,
+  so a rack welded to a platform keeps riding it after Keep.
+- **Teeth in a study** (`dyn/teeth.go`, `doc/motion_teeth.go`): every gear
+  and rack gives the part it ended up in (on its own, or joined into a lid
+  or a tray) its teeth, carried where the design's joints moved that part.
+  Two parts whose teeth mesh push each other on their lines of action:
+  the gap between two flanks worked out from the involutes (gear pairs on
+  the two internal tangents of their base circles, a rack and pinion on
+  the line tangent to the pinion's base circle), only within reach of both
+  teeth and only at teeth that exist (a sector, a rack's ends), with
+  backlash and tooth friction; the solids' own contact leaves the teeth to
+  this. A joint's two parts and whatever is welded to each don't collide.
+  Tests: `dyn/teeth_test.go` (two gears and a rack and pinion touching at
+  every angle, a pinion turning a wheel at the ratio both ways and not out
+  of mesh, a pinion lifting a rack against gravity).
+- **A contact fix** (`dyn/contact.go`): a part's distance field came out
+  inside out along whole grid columns that fell on one of its vertices'
+  x or y (parts on whole millimetres, a grid of 0.3 mm from 3 mm outside
+  them: common), since rounding left a triangle out of the column's list;
+  triangles are now listed a column wider each way. Test
+  `TestFieldSignOnGridColumns`.
+- **The gear-lift deck box** (`MotionGearLiftBox`, Examples in the Motion
+  window, `captures/data/gear_lift_box.forma`): a base, a tray sliding in
+  it, two lid halves turning on pins at the base's top corners and four
+  pins (all printed, after the printed deck boxes whose lids swing out to
+  the sides). Each half carries a gear sector on each end, meshing a rack
+  on the tray that runs out through slots in the base's end walls; the
+  right half is driven to 100°, its teeth lift the tray 20.8 mm and the
+  racks turn the left half out with it, by teeth alone; closed, it all
+  comes back down. Tests `TestGearLiftBoxBuilds`, `TestGearLiftBoxLifts`.
+- **The hinged deck box** (`MotionHingedMagnetBox`,
+  `captures/data/hinged_box.forma`): a base and a lid on three knuckles
+  along the back with a 1.75 mm filament pin, a lip under the lid, and
+  pockets for 6 × 2 mm magnets in the thick front wall and the lid above
+  it. Driven past upright the lid stays open; let go short of it, it falls
+  shut. Test `TestHingedMagnetBox`.
+- **Export for printing** (`doc/print_layout.go`, File → Export for
+  printing): the visible parts not marked "not printed" (the body panel's
+  Printed, the step's menu) laid on the flat face they print best on (all
+  of the part on one side, the least overhang, then the biggest) and set
+  out on a 250 mm bed as separate objects of a 3MF, in their colours. Test
+  `TestDeckBoxesPrint` (both boxes: every part one solid, none overlapping
+  another closed up, each flat on the bed). Capture `captures/m23.json`.
+- **The app** (`app/mechanisms_ui.go`): Create Gear and Rack, the Spring
+  and Link commands in the Assemble ribbon's Mechanism menu, panels for
+  each (a link's type, ratio, offset, "Swap driver and follower"; a
+  spring's rate and free length), and `browser.pick:<names>` for capture
+  scripts.

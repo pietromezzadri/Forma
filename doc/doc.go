@@ -56,6 +56,10 @@ const (
 	KEmboss    = "emboss"    // profiles raised, engraved or inlaid on a face
 	KCombine   = "combine"   // bodies joined, cut or intersected with a target body
 	KSplit     = "split"     // a body cut in two by a plane
+	KGear      = "gear"      // an involute spur gear (M23)
+	KRack      = "rack"      // a straight rack (M23)
+	KSpring    = "spring"    // a coil spring on a slider joint, stretching with it (M23)
+	KLink      = "link"      // a gear, rack or cam linking two joints (M23)
 )
 
 // KeysPerFeature: a body's key is its feature's ID × KeysPerFeature + its
@@ -133,8 +137,9 @@ type Feature struct {
 	Joint    []JointRef        `json:"joint,omitempty"`  // a joint's fixed and moving ends
 	Circuit  *Circuit          `json:"circuit,omitempty"`
 	Hidden   bool              `json:"hidden,omitempty"`
-	XRay     bool              `json:"xray,omitempty"`  // its bodies drawn see-through
-	Color    string            `json:"color,omitempty"` // its bodies' colour, "#rrggbb" ("": the default grey)
+	XRay     bool              `json:"xray,omitempty"`    // its bodies drawn see-through
+	NoPrint  bool              `json:"noPrint,omitempty"` // its bodies left out of printing (a deck of cards, a bought motor)
+	Color    string            `json:"color,omitempty"`   // its bodies' colour, "#rrggbb" ("": the default grey)
 	// BodyColors: colours picked for single bodies of the step (by index),
 	// over Color and over a 3MF part's own
 	BodyColors map[int]string `json:"bodyColors,omitempty"`
@@ -160,6 +165,7 @@ type Feature struct {
 	// Threads are the modelled threads a hole step cut (as last built)
 	Threads []ops.ThreadSpec `json:"-"`
 	sig     uint64
+	link    *linkInfo // a link: its ratio or cam, as last worked out
 }
 
 // Document is a design.
@@ -176,15 +182,18 @@ type Document struct {
 	Drawings []*drawing.Sheet `json:"drawings,omitempty"`
 	// Motion holds the motion study's settings (M17).
 	Motion *MotionSettings `json:"motion,omitempty"`
+	// Rulers are distances measured in the view and kept on show.
+	Rulers []*Ruler `json:"rulers,omitempty"`
 
 	// Bodies are the design's bodies after the last feature in play.
 	Bodies []*BodyRef `json:"-"`
 
-	vars  map[string]float64
-	texts map[string]string
-	state []*BodyRef // the bodies so far, while regenerating
-	regen bool
-	gen   int
+	vars      map[string]float64
+	texts     map[string]string
+	state     []*BodyRef // the bodies so far, while regenerating
+	regen     bool
+	relinking bool // the second pass for links
+	gen       int
 
 	subCache map[uint64]subDesign // components' designs, regenerated
 }
@@ -240,7 +249,8 @@ func (d *Document) uniqueName(base string) string {
 var kindLabel = map[string]string{KBox: "Box", KCylinder: "Cylinder", KCone: "Cone", KSphere: "Sphere",
 	KTorus: "Torus", KThread: "Thread", KSketch: "Sketch", KExtrude: "Extrude", KRevolve: "Revolve", KMove: "Move",
 	KMirror: "Mirror", KPattern: "Pattern", KFillet: "Fillet", KChamfer: "Chamfer", KHole: "Hole", KShell: "Shell", KEmboss: "Emboss", KCombine: "Combine", KSplit: "Split",
-	KImport: "Import", KMesh: "Mesh", KComponent: "Component", KJoint: "Joint", KCircuit: "Electronics"}
+	KImport: "Import", KMesh: "Mesh", KComponent: "Component", KJoint: "Joint", KCircuit: "Electronics",
+	KGear: "Gear", KRack: "Rack", KSpring: "Spring", KLink: "Link"}
 
 // KindLabel names a kind for the UI.
 func KindLabel(k string) string { return kindLabel[k] }
@@ -343,6 +353,40 @@ var PrimInputs = map[string][][2]string{
 	KSphere:   {{"Radius", "15"}, {"X", "0"}, {"Y", "0"}, {"Z", "15"}},
 	KTorus:    {{"Major radius", "25"}, {"Tube radius", "6"}, {"X", "0"}, {"Y", "0"}, {"Z", "6"}},
 	KThread:   {{"Diameter", "5"}, {"Pitch", "0.8"}, {"Height", "10"}, {"Internal", "0"}, {"X", "0"}, {"Y", "0"}, {"Z", "0"}},
+	// M23: an involute spur gear (its centre at X, Y, Z, its thickness along
+	// Axis; Segment < 360: a sector with teeth over that much of it) and a
+	// rack (its pitch line from X, Y, Z along Along, the teeth toward Teeth
+	// toward, its width centred across both)
+	KGear: {{"Module", "1"}, {"Teeth", "20"}, {"Thickness", "6"}, {"Bore", "5"}, {"Pressure angle", "20"},
+		{"Backlash", "0.1"}, {"Segment", "360"}, {"Phase", "0"}, {"Axis", "Z"}, {"X", "0"}, {"Y", "0"}, {"Z", "0"}},
+	KRack: {{"Module", "1"}, {"Teeth", "10"}, {"Width", "6"}, {"Base", "4"}, {"Pressure angle", "20"},
+		{"Backlash", "0.1"}, {"Along", "X"}, {"Teeth toward", "Z"}, {"X", "0"}, {"Y", "0"}, {"Z", "0"}},
+}
+
+// DirInputs are the primitives' inputs that are a direction ("X", "-Y"…),
+// not a number.
+var DirInputs = map[string]bool{"Axis": true, "Along": true, "Teeth toward": true}
+
+// Directions are the values a direction input takes.
+var Directions = []string{"X", "Y", "Z", "-X", "-Y", "-Z"}
+
+// ParseDir is a direction input's axis.
+func ParseDir(s string) (geom.Vec3, bool) {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	sign := 1.0
+	if strings.HasPrefix(s, "-") {
+		sign, s = -1, s[1:]
+	}
+	s = strings.TrimPrefix(s, "+")
+	switch s {
+	case "X":
+		return geom.XAxis.Scale(sign), true
+	case "Y":
+		return geom.YAxis.Scale(sign), true
+	case "Z":
+		return geom.ZAxis.Scale(sign), true
+	}
+	return geom.Vec3{}, false
 }
 
 // Extrude and revolve inputs, in display order.

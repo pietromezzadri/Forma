@@ -1,0 +1,20 @@
+{
+  "width": 1400, "height": 820, "out": "out/cut",
+  "shots": [
+    {"name": "a_cut_from_face", "frames": 6, "do": [
+      "create.box", "wait:10", "view.iso:now", "view.fit", "wait:8",
+      "move:w:30,25,20@6", "wait:3", "click", "wait:3", "sketch.face", "wait:15",
+      "move:btn:tool.circle@4", "click", "move:sk:20,15@6", "wait:3", "click", "move:sk:24,18@6", "wait:3", "type:12", "key:enter", "wait:4",
+      "move:btn:sketch.finish@4", "click", "wait:8", "view.iso:now", "wait:8",
+      "move:w:16,13,20@6", "wait:4", "click", "wait:4", "log",
+      "move:btn:feature.cut@4", "click", "wait:15", "inputs", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "b_combine", "frames": 6, "do": [
+      "file.open:C:/Users/pietr/AppData/Local/Temp/claude/2f5206b97a2e8f33/717296a0-11ca-4ecc-80ef-d9e97d9fd1e4/scratchpad/flusher_copy.forma", "wait:20",
+      "view.fit", "wait:6", "move:step:Combine 1@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "c_swapped", "frames": 6, "do": [
+      "move:btn:combine.swap@4", "click", "wait:15", "move:vp:0.98,0.98@2", "wait:6"
+    ]}
+  ]
+}

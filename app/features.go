@@ -96,6 +96,23 @@ func (a *App) selFeature() *doc.Feature {
 	return a.doc.D.Feature(featureOf(a.browserSel))
 }
 
+// newCut cuts the selected profiles through everything: from a sketch on a
+// body's face into the body, from a plane both ways (arg: more inputs, as
+// newSweep's).
+func (a *App) newCut(arg string) {
+	profiles := a.selectedProfiles()
+	in := "Operation=Cut,Extent=Through all,Direction=Symmetric"
+	if len(profiles) > 0 {
+		if sk := a.doc.D.Feature(profiles[0].Sketch); sk != nil && sk.Plane != nil && sk.Plane.Feature != 0 {
+			in = "Operation=Cut,Extent=Through all,Direction=One side,Flip=1"
+		}
+	}
+	if arg != "" {
+		in += "," + arg
+	}
+	a.newSweep(doc.KExtrude, in)
+}
+
 // newSweep extrudes or revolves the selected profiles (arg: inputs as
 // "Name=expr,…").
 func (a *App) newSweep(kind, arg string) {

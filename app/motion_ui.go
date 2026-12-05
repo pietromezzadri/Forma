@@ -33,6 +33,8 @@ type motionState struct {
 	gen     int
 	mats    map[int]*mgl32.Mat4
 	failed  string
+	// the keys a capture holds (motion.keys)
+	capThrottle, capTurn float64
 }
 
 func (a *App) registerMotionCommands(c *Commands) {
@@ -46,6 +48,13 @@ func (a *App) registerMotionCommands(c *Commands) {
 		Run: func(string) { a.motionReset() }})
 	c.add(&Command{ID: "motion.keep", Label: "Motion study: keep the joints where they are", Group: "Inspect",
 		Run: func(string) { a.motionKeep() }})
+	c.add(&Command{ID: "motion.example", Label: "Motion study: open an example (car, steering car, robot car, deck box, gear-lift, hinged)", Group: "Inspect",
+		Run: func(arg string) { a.motionExample(arg) }})
+	c.add(&Command{ID: "motion.keys", Label: "Motion study: hold the driving keys (throttle,turn: 1,0 forward, 0,1 left)", Group: "Inspect",
+		Run: func(arg string) {
+			a.motion.capThrottle, a.motion.capTurn = 0, 0
+			fmt.Sscanf(arg, "%g,%g", &a.motion.capThrottle, &a.motion.capTurn)
+		}})
 	c.add(&Command{ID: "motion.set", Label: "Motion study: a setting (gravity=0, floor=1, fall=1, contact=0, density=1.24, friction=0.5)", Group: "Inspect",
 		Run: func(arg string) { a.motionSetting(arg) }})
 }
@@ -70,6 +79,86 @@ func (a *App) motionEnsure() *doc.Motion {
 		s.mats = map[int]*mgl32.Mat4{}
 	}
 	return s.mo
+}
+
+// motionExamples are designs to start a motion study from, by name.
+var motionExamples = []struct {
+	name string
+	make func() *doc.Document
+}{
+	{"Car (drive with W A S D)", func() *doc.Document { return doc.MotionKeyCar(false) }},
+	{"Steering car (W A S D)", func() *doc.Document { return doc.MotionKeyCar(true) }},
+	{"Robot car (an Arduino drives its motors)", doc.MotionRobotCar},
+	{"Deck box (a spring lifts the deck)", doc.MotionDeckBox},
+	{"Gear-lift deck box (two lid halves lift the deck by their gear teeth)", doc.MotionGearLiftBox},
+	{"Hinged deck box (a filament pin, magnet pockets)", doc.MotionHingedMagnetBox},
+}
+
+// motionExample opens an example as a new, unsaved design (arg: a word
+// of its name; empty: the car).
+func (a *App) motionExample(arg string) {
+	var mk func() *doc.Document
+	for _, e := range motionExamples {
+		if arg == "" || strings.Contains(strings.ToLower(e.name), strings.ToLower(arg)) {
+			mk = e.make
+			break
+		}
+	}
+	if arg == "steering" || strings.HasPrefix(strings.ToLower(arg), "steer") {
+		mk = motionExamples[1].make
+	}
+	if mk == nil {
+		a.notify("No motion example %q", arg)
+		return
+	}
+	a.whenSaved("opening an example", func() {
+		nd := mk()
+		a.motionDrop()
+		a.sk = nil
+		a.doc.replace(nd)
+		a.doc.hist = doc.NewHistory(nd)
+		a.doc.saved = nd.Marshal()
+		a.doc.Path = ""
+		a.sel, a.hover, a.browserSel = a.sel[:0], Ref{}, 0
+		a.cam.Fit(a.doc.Bounds(), a.aspect(), false)
+		a.updateTitle()
+		a.motion.open = true
+	})
+}
+
+// motionKeys reads the driving keys while a study with keyed joints runs:
+// W / S or ↑ / ↓ forward and back, A / D or ← / → left and right.
+func (a *App) motionKeys(mo *doc.Motion) {
+	if !mo.Keyed() {
+		return
+	}
+	throttle, turn := 0.0, 0.0
+	io := imgui.CurrentIO()
+	if a.capture != nil {
+		throttle, turn = a.motion.capThrottle, a.motion.capTurn
+	} else if !io.WantTextInput() && !a.palette.open && a.sk == nil && !io.KeyCtrl() {
+		down := func(ks ...imgui.Key) bool {
+			for _, k := range ks {
+				if imgui.IsKeyDown(k) {
+					return true
+				}
+			}
+			return false
+		}
+		if down(imgui.KeyW, imgui.KeyUpArrow) {
+			throttle++
+		}
+		if down(imgui.KeyS, imgui.KeyDownArrow) {
+			throttle--
+		}
+		if down(imgui.KeyA, imgui.KeyLeftArrow) {
+			turn++
+		}
+		if down(imgui.KeyD, imgui.KeyRightArrow) {
+			turn--
+		}
+	}
+	mo.SetKeys(throttle, turn)
 }
 
 // motionDrop forgets the study (the parts are drawn where the design has
@@ -131,6 +220,7 @@ func (a *App) motionTick() {
 	if s.speed == 0 {
 		s.speed = 1
 	}
+	a.motionKeys(s.mo)
 	s.mo.Run(dt * float64(s.speed))
 	for g, x := range s.mo.Poses() {
 		m := xformMat(x)
@@ -248,6 +338,19 @@ func (a *App) motionWindow() {
 			}
 			imgui.EndCombo()
 		}
+		imgui.SameLine()
+		imgui.SetNextItemWidth(110)
+		if imgui.BeginCombo("##motionexample", "Examples") {
+			for _, e := range motionExamples {
+				if imgui.SelectableBool(e.name) {
+					a.motionExample(e.name)
+				}
+			}
+			imgui.EndCombo()
+		}
+		if s.mo != nil && s.mo.Keyed() {
+			imgui.TextColored(colOK, "Drive with W / S, turn with A / D (or the arrow keys)")
+		}
 		if s.mo != nil {
 			imgui.PushTextWrapPosV(330)
 			for _, l := range strings.Split(s.mo.Report(), " · ") {
@@ -349,11 +452,42 @@ func (a *App) jointDynamics(f *doc.Feature, input string) {
 	imgui.TextDisabled("Damping " + unit("N·s/mm", "N·mm·s/°") + " · bearing friction " + unit("N", "N·mm"))
 	a.exprField(f, "Damping", "")
 	a.exprField(f, "Friction", "")
+	keys := f.Inputs["Keys"]
+	if keys == "" {
+		keys = doc.KeysNone
+	}
+	if f.Inputs["Type"] == "Revolute" {
+		if k, ok := a.combo("Keys##jk", keys, doc.KeyModes, nil); ok {
+			f.Inputs["Keys"] = k
+			if k == doc.KeysDrive && f.Inputs["Wheel"] != "1" {
+				f.Inputs["Wheel"] = "1" // a drive wheel rolls on the floor
+			}
+			a.doc.Commit()
+			keys = k
+		}
+		if imgui.IsItemHovered() {
+			imgui.SetTooltip("Drive it from the keyboard while the study runs: W / S forward and back, A / D turn.\nDrive wheel: any way its axis points; with no steering joints the car turns as a tank does.\nSteering: an upright joint the front wheels turn on.")
+		}
+	} else {
+		keys = doc.KeysNone
+	}
+	switch keys {
+	case doc.KeysDrive:
+		imgui.TextDisabled("Full speed °/s (0: 360), most force N·mm (0: any)")
+		a.exprField(f, "Drive value", "")
+		a.exprField(f, "Drive force", "")
+	case doc.KeysSteer:
+		imgui.TextDisabled("Full lock ° (0: 25), turning at up to °/s (0: at once)")
+		a.exprField(f, "Drive value", "")
+		a.exprField(f, "Drive speed", "")
+	}
 	drive := f.Inputs["Drive"]
 	if drive == "" {
 		drive = "None"
 	}
-	if d, ok := a.combo("Drive##jd", drive, doc.DriveModes, nil); ok {
+	if keys != doc.KeysNone {
+		drive = "" // the keys drive it
+	} else if d, ok := a.combo("Drive##jd", drive, doc.DriveModes, nil); ok {
 		f.Inputs["Drive"] = d
 		a.doc.Commit()
 	}

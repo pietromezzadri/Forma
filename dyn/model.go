@@ -60,6 +60,9 @@ type Body struct {
 	// Collision, when set, is what the body touches with (contact.go).
 	Collision *Shape
 	Friction  float64 // its share of the contact friction coefficient (0.5 if 0)
+	// Teeth are the gears and racks it carries: where two bodies' teeth
+	// mesh they push each other by their flanks (teeth.go), not by Collision.
+	Teeth []Teeth
 
 	// F and T are a force through the COM and a torque (world, N and N·m)
 	// put on the body this step (springs between bodies, a hand).
@@ -123,6 +126,35 @@ type Drive struct {
 	MaxForce float64 // the most force it has (N, N·m); 0: unlimited
 }
 
+// CoordRef is a joint's coordinate: the joint's index in Model.Joints and
+// the coordinate's in its Coords.
+type CoordRef struct{ Joint, Coord int }
+
+// Couple ties a follower coordinate to a driver's: the follower's value is
+// Fn of the driver's (SI units), and Fn's slope is how fast it follows. A
+// gear pair is a line through the origin (the ratio), a rack and pinion
+// too; a cam is its lift over the turn. Held by a constraint between the
+// two coordinates, so the force goes both ways: the follower's load slows
+// the driver as much as the driver pushes it. A OneSided couple only
+// pushes (a cam on a follower that can lift off it): Sign·(follower −
+// Fn(driver)) ≥ 0.
+type Couple struct {
+	Name             string
+	Driver, Follower CoordRef
+	Fn               func(q float64) (value, slope float64)
+	OneSided         bool
+	Sign             float64 // OneSided: which way the follower may leave (±1)
+
+	// Reaction is the force the couple put on the follower last step (N,
+	// N·m).
+	Reaction float64
+}
+
+// Linear is a couple's function for a fixed ratio: value = offset + ratio·q.
+func Linear(ratio, offset float64) func(float64) (float64, float64) {
+	return func(q float64) (float64, float64) { return offset + ratio*q, ratio }
+}
+
 // Joint joins a child body to its parent (Parent −1: the world).
 type Joint struct {
 	Name          string
@@ -164,6 +196,9 @@ type Model struct {
 	// NoContact: pairs of bodies that never touch (besides a joint's own
 	// two, which don't).
 	NoContact [][2]int
+
+	// Couples tie joints' coordinates together: gears, racks, cams.
+	Couples []*Couple
 
 	Time  float64
 	Iters int // constraint solver iterations a step (default 30)
@@ -263,6 +298,22 @@ func (m *Model) Build() error {
 		}
 		if !progress {
 			return fmt.Errorf("the joints go round in a loop")
+		}
+	}
+	for _, cp := range m.Couples {
+		for _, r := range []CoordRef{cp.Driver, cp.Follower} {
+			if r.Joint < 0 || r.Joint >= len(m.Joints) || r.Coord < 0 || r.Coord >= len(m.Joints[r.Joint].Coords) {
+				return fmt.Errorf("couple %s: no such coordinate", cp.Name)
+			}
+		}
+		if cp.Driver == cp.Follower {
+			return fmt.Errorf("couple %s ties a coordinate to itself", cp.Name)
+		}
+		if cp.Fn == nil {
+			return fmt.Errorf("couple %s has no function", cp.Name)
+		}
+		if cp.Sign == 0 {
+			cp.Sign = 1
 		}
 	}
 	m.n = 0

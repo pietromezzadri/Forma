@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"math"
 	"path/filepath"
+	"strings"
 
 	"forma/brep"
 	"forma/geom"
@@ -20,7 +21,7 @@ import (
 var (
 	// ComponentInputs: the source file's name and the placement (as Move's).
 	ComponentInputs = append([][2]string{{"File", ""}, {"Grounded", "0"}}, MoveInputs...)
-	JointInputs     = [][2]string{{"Type", "Rigid"}, {"Angle", "0"}, {"Distance", "0"}, {"Flip", "0"}}
+	JointInputs     = [][2]string{{"Type", "Rigid"}, {"Angle", "0"}, {"Distance", "0"}, {"Flip", "0"}, {"Offset X", "0"}, {"Offset Y", "0"}, {"Offset Z", "0"}}
 	// MotionJointInputs are a joint's settings for motion studies (M17),
 	// in its own units (°, mm): a spring (rate N/mm or N·mm/°, free at),
 	// damping, bearing friction (N or N·mm), a drive (None, Speed or
@@ -28,7 +29,7 @@ var (
 	// the floor with its grip. Kept apart from JointInputs: a joint made
 	// before them has none, and they read as their defaults.
 	MotionJointInputs = [][2]string{{"Spring", "0"}, {"Spring free", "0"}, {"Damping", "0"}, {"Friction", "0"},
-		{"Drive", "None"}, {"Drive value", "0"}, {"Drive speed", "0"}, {"Drive force", "0"}, {"Wheel", "0"}, {"Grip", "0.9"}}
+		{"Drive", "None"}, {"Drive value", "0"}, {"Drive speed", "0"}, {"Drive force", "0"}, {"Wheel", "0"}, {"Grip", "0.9"}, {"Keys", "None"}}
 	DriveModes = []string{"None", "Speed", "Position"}
 	JointTypes = []string{"Rigid", "Revolute", "Slider", "Cylindrical"}
 )
@@ -50,7 +51,21 @@ type JointRef struct {
 	// Frame is a frame fixed in the component's own frame (a screw's seat:
 	// where its head sits, Z down the shank).
 	Frame *geom.Frame `json:"frame,omitempty"`
+	// At is where a flat face was picked (in the component's own frame):
+	// the joint's origin is there on the face instead of at its centre,
+	// unless Anchor is AnchorCentre.
+	At     *geom.Vec3 `json:"at,omitempty"`
+	Anchor string     `json:"anchor,omitempty"`
 }
+
+// Anchors of a joint end on a flat face.
+const (
+	AnchorPicked = ""       // where it was picked
+	AnchorCentre = "centre" // the face's centre
+)
+
+// PickedAnchor: the end sits where its flat face was picked.
+func (j JointRef) PickedAnchor() bool { return j.At != nil && j.Anchor != AnchorCentre }
 
 // NewComponent inserts a design (a .forma file's text) as a component.
 func NewComponent(file string, design []byte) *Feature {
@@ -217,6 +232,7 @@ func (d *Document) moveRefs(out []*BodyRef, idx []int, x geom.Xform) error {
 		b.Name = r.Body.Name
 		out[i] = &BodyRef{Key: r.Key, Name: r.Name, Body: b, Owner: r.Owner, Gen: d.nextGen(),
 			Comp: r.Comp, Local: r.Local, Place: r.Place.Then(x)}
+		out[i].Moved = r.Moved
 	}
 	return nil
 }
@@ -274,6 +290,35 @@ func (d *Document) joint(f *Feature, out []*BodyRef) ([]*BodyRef, error) {
 	if err != nil {
 		return nil, fmt.Errorf("second end: %w", err)
 	}
+	// two edges already on one line (a lid's back edge on the box's): the
+	// part stays where it is, hinged there, rather than turned about an
+	// edge's arbitrary side direction or slid to its middle
+	flip := f.Inputs["Flip"] == "1"
+	t := fa // where b's frame goes
+	if !flip {
+		t.Y, t.Z = fa.Y.Neg(), fa.Z.Neg()
+	}
+	switch {
+	case a.Edge != nil && b.Edge != nil && sameLine(fa, fb):
+		fb = t
+	case b.Frame == nil:
+		// a face's or an edge's side direction is the surface's own, as
+		// good as arbitrary: turn the part only as far as bringing the
+		// ends together takes (cards stay lengthwise in their box)
+		fb = leastTurn(t, fb)
+	}
+	// the anchor nudged along the world's axes (mm)
+	var off [3]float64
+	for i, k := range []string{"Offset X", "Offset Y", "Offset Z"} {
+		if s := strings.TrimSpace(f.Inputs[k]); s != "" {
+			v, err := d.Eval(s)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", k, err)
+			}
+			off[i] = v
+		}
+	}
+	fa.O = fa.O.Add(geom.V3(off[0], off[1], off[2]))
 	f.Warn = ""
 	ang, err := d.limited(f, "Angle")
 	if err != nil {
@@ -283,9 +328,19 @@ func (d *Document) joint(f *Feature, out []*BodyRef) ([]*BodyRef, error) {
 	if err != nil {
 		return nil, err
 	}
-	x := JointXform(fa, fb, ang*math.Pi/180, dist, f.Inputs["Flip"] == "1")
+	x := JointXform(fa, fb, ang*math.Pi/180, dist, flip)
 	if err := d.moveRefs(out, moving, x); err != nil {
 		return nil, err
+	}
+	// the design's own bodies remember the joints' moves (movedOf)
+	for _, i := range moving {
+		if r := out[i]; r.Comp == 0 {
+			m := x
+			if r.Moved != nil {
+				m = r.Moved.Then(x)
+			}
+			r.Moved = &m
+		}
 	}
 	f.Moved, f.JointAxis = b.Feature, fa
 	return out, nil
@@ -380,12 +435,20 @@ func (d *Document) jointFrame(state []*BodyRef, j JointRef) (geom.Frame, error) 
 	switch {
 	case j.Frame != nil:
 		fr := *j.Frame
+		if m := movedOf(state, j); m != nil {
+			place = *m
+		}
 		return square(place.Pt(fr.O), place.Dir(fr.Z), place.Dir(fr.X)), nil
 	case j.Face != "":
 		for _, i := range idx {
 			for _, fc := range state[i].Body.Faces() {
 				if fc.Name == j.Face {
-					return FaceFrame(state[i].Body, fc), nil
+					fr := FaceFrame(state[i].Body, fc)
+					if _, flat := fc.Surf.(geom.Plane); flat && j.PickedAnchor() {
+						p := world(*j.At)
+						fr.O = p.Sub(fr.Z.Scale(p.Sub(fr.O).Dot(fr.Z)))
+					}
+					return fr, nil
 				}
 			}
 		}
@@ -675,4 +738,117 @@ func (d *Document) Interference(keep func(*BodyRef) bool) []Clash {
 		}
 	}
 	return out
+}
+
+// SnapAnchor is where a joint end picked at p on a flat face goes: onto
+// the face's centre, a corner, an edge's middle or a circle's centre within
+// tol (mm), else p with its coordinates rounded to whole millimetres; on
+// the face's plane either way.
+func SnapAnchor(b *brep.Body, fc *brep.Face, p geom.Vec3, tol float64) geom.Vec3 {
+	fr := FaceFrame(b, fc)
+	onPlane := func(q geom.Vec3) geom.Vec3 { return q.Sub(fr.Z.Scale(q.Sub(fr.O).Dot(fr.Z))) }
+	p = onPlane(p)
+	// a round face (a disc, a washer's face) turns about its centre: there
+	var centre *geom.Vec3
+	round := true
+	for _, l := range fc.Loops {
+		for _, h := range l.HalfEdges() {
+			c, ok := h.Edge.Curve.(geom.Circle)
+			if !ok || (centre != nil && c.F.O.Dist(*centre) > 1e-6) {
+				round = false
+				break
+			}
+			o := c.F.O
+			centre = &o
+		}
+	}
+	if round && centre != nil {
+		return onPlane(*centre)
+	}
+	cands := []geom.Vec3{fr.O}
+	for _, l := range fc.Loops {
+		for _, h := range l.HalfEdges() {
+			e := h.Edge
+			if e.Verts[0] != nil {
+				cands = append(cands, e.Verts[0].P)
+			}
+			if c, ok := e.Curve.(geom.Circle); ok {
+				cands = append(cands, c.F.O)
+			}
+			cands = append(cands, e.Curve.Eval((e.T0+e.T1)/2))
+		}
+	}
+	best, bd := geom.Vec3{}, math.Inf(1)
+	for _, c := range cands {
+		if dd := onPlane(c).Dist(p); dd < bd {
+			best, bd = onPlane(c), dd
+		}
+	}
+	if bd <= tol {
+		return best
+	}
+	r := geom.V3(math.Round(p.X), math.Round(p.Y), math.Round(p.Z))
+	return onPlane(r)
+}
+
+// JointRefAt is a joint end on a face picked at p (world): on a flat face
+// it sits there (SnapAnchor it first), on a round one on its axis.
+func (d *Document) JointRefAt(key int, face *brep.Face, p geom.Vec3) (JointRef, error) {
+	j, err := d.JointRefFor(key, face, nil, nil, p)
+	if err != nil {
+		return j, err
+	}
+	if _, flat := face.Surf.(geom.Plane); !flat {
+		return j, nil
+	}
+	local := geom.Identity
+	for _, b := range d.Bodies {
+		if b.Key == key && b.Comp != 0 {
+			local = b.Place.Inverse()
+		}
+	}
+	at := local.Pt(p)
+	j.At = &at
+	return j, nil
+}
+
+// sameLine: two frames' Z axes lie along one line (either way).
+func sameLine(a, b geom.Frame) bool {
+	if math.Abs(a.Z.Dot(b.Z)) < 1-1e-9 {
+		return false
+	}
+	v := b.O.Sub(a.O)
+	return v.Sub(a.Z.Scale(v.Dot(a.Z))).Len() < 1e-6
+}
+
+// leastTurn is b with its side direction (X) chosen so that moving b onto
+// t turns it by the shortest arc taking its Z to t's: the part keeps its
+// heading about the axis.
+func leastTurn(t, b geom.Frame) geom.Frame {
+	u, v := b.Z, t.Z
+	x := t.X // b.Z already along t.Z, or opposite (a half turn about t.X)
+	if k := v.Cross(u); k.Len() > 1e-9 {
+		ang := math.Atan2(k.Len(), v.Dot(u))
+		r := geom.Rotate(geom.Vec3{}, k.Norm(), ang)
+		if r.Dir(v).Dist(u) > 1e-6 {
+			r = geom.Rotate(geom.Vec3{}, k.Norm(), -ang)
+		}
+		x = r.Dir(t.X)
+	}
+	x = x.Sub(u.Scale(x.Dot(u)))
+	if x.Len() < 1e-9 {
+		return b
+	}
+	return square(b.O, u, x.Norm())
+}
+
+// movedOf is how joints have moved a joint end's own body (nil: a
+// component's, or not moved).
+func movedOf(state []*BodyRef, j JointRef) *geom.Xform {
+	for _, i := range refBodies(state, j) {
+		if state[i].Comp == 0 {
+			return state[i].Moved
+		}
+	}
+	return nil
 }

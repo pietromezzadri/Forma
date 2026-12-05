@@ -40,6 +40,74 @@ func (a *App) registerExchangeCommands(c *Commands) {
 		}})
 }
 
+// registerPrintCommands: the printed parts laid out on a bed in a 3MF.
+func (a *App) registerPrintCommands(c *Commands) {
+	c.add(&Command{ID: "file.print", Label: "Export for printing… (3MF: each part laid flat on the bed)", Group: "File", Icon: icPrint,
+		Run: func(arg string) {
+			if arg != "" {
+				a.exportPrint(arg)
+				return
+			}
+			start := strings.TrimSuffix(a.exportStart(), filepath.Ext(a.exportStart())) + " print.3mf"
+			a.pickFile(true, "Export for printing", "Export", start, printFilter, func(p string) {
+				a.exportPrint(withExt(p, ".3mf", ".3mf"))
+			})
+		}})
+}
+
+const icPrint = 0xf02f // print
+
+// exportPrint writes the visible bodies not marked "not printed", each
+// turned onto the flat face it prints best on and set out on a 250 mm bed,
+// as separate objects in their colours.
+func (a *App) exportPrint(path string) {
+	visible := map[int]bool{}
+	for _, b := range a.doc.Bodies {
+		visible[b.ID] = b.Visible
+	}
+	var refs []*doc.BodyRef
+	for _, r := range a.doc.D.Printed() {
+		if visible[r.Key] {
+			refs = append(refs, r)
+		}
+	}
+	if len(refs) == 0 {
+		a.notify("Nothing to print: every visible part is marked not printed")
+		return
+	}
+	parts, err := doc.PrintLayout(refs, 250, 5)
+	if err != nil {
+		a.notify("Export for printing failed: %v", err)
+		return
+	}
+	var items []fio.ThreeMFItem
+	for _, p := range parts {
+		col := [3]float64{float64(colBody[0]), float64(colBody[1]), float64(colBody[2])}
+		if f := a.doc.D.Feature(p.Ref.Owner); f != nil {
+			if c, ok := doc.ParseColor(doc.ColorOf(f, p.Ref.Key%doc.KeysPerFeature)); ok {
+				col = c
+			}
+		}
+		opt := brep.DefaultMeshOptions(p.Body)
+		opt.ChordTol = min(opt.ChordTol, 0.01)
+		items = append(items, fio.ThreeMFItem{Name: p.Ref.Name, Mesh: brep.Tessellate(p.Body, opt), Color: col})
+	}
+	name := "design"
+	if a.doc.Path != "" {
+		name = strings.TrimSuffix(filepath.Base(a.doc.Path), ".forma")
+	}
+	a.exportPath = path
+	err = os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil {
+		err = fio.Save3MF(path, name, "Forma "+Version, items, false)
+	}
+	if err != nil {
+		a.notify("Export for printing failed: %v", err)
+		return
+	}
+	a.notify("Exported %d %s to print in %s", len(items), plural(len(items), "part", "parts"), filepath.Base(path))
+}
+
 // registerSeparateCommands: a 3MF's (or STL's) parts written as STL files
 // of their own, for printing one by one; the design is left alone.
 func (a *App) registerSeparateCommands(c *Commands) {
@@ -345,11 +413,14 @@ func (a *App) meshBrowser(eye func(*doc.Feature)) {
 	if imgui.TreeNodeExStrV(ui.Icon(icMesh, "Meshes")+"###meshes", imgui.TreeNodeFlagsDefaultOpen|imgui.TreeNodeFlagsSpanAvailWidth) {
 		for _, m := range a.doc.Meshes {
 			eye(m.F)
+			if a.renameField(m.F, "browser", -1) {
+				continue
+			}
 			if imgui.SelectableBoolV(fmt.Sprintf("%s##m%d", m.Name, m.ID), a.browserSel == m.ID, 0, imgui.Vec2{}) {
 				a.browserSel = m.ID
 			}
 			a.markItem("item:" + m.Name)
-			a.featureMenu(m.F)
+			a.featureMenu(m.F, "browser")
 		}
 		imgui.TreePop()
 	}

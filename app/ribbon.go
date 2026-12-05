@@ -71,7 +71,7 @@ func (r *ribbon) tile(id, icon, name, tip string, enabled, lit bool) bool {
 	}
 	switch {
 	case r.compact:
-		w = r.f + 18
+		w = r.f + 13
 	case r.tight:
 		w = max(imgui.CalcTextSize(name).X+8, r.f+14)
 	}
@@ -139,12 +139,19 @@ func (r *ribbon) cmd(id string, icon rune, name string, lit bool) {
 
 // menu is a tile that opens a list of commands under it.
 func (r *ribbon) menu(id string, icon rune, name, tip string, items [][2]string) {
+	r.menuOn(id, icon, name, tip, items, nil)
+}
+
+// menuOn is a menu whose commands in on are ticked (shown switched on),
+// the tile lit while any of them is.
+func (r *ribbon) menuOn(id string, icon rune, name, tip string, items [][2]string, on map[string]bool) {
 	a := r.a
-	any := false
+	any, lit := false, false
 	for _, it := range items {
 		any = any || a.cmds.enabled(it[0])
+		lit = lit || on[it[0]]
 	}
-	if r.tile(id, iconText(icon, name), name+dropArrow(), tip, any, false) {
+	if r.tile(id, iconText(icon, name), name+dropArrow(), tip, any, lit) {
 		imgui.OpenPopupStr("##menu" + id)
 	}
 	a.markItem("btn:" + id)
@@ -160,7 +167,7 @@ func (r *ribbon) menu(id string, icon rune, name, tip string, items [][2]string)
 			if label == "" {
 				label = c.Label
 			}
-			if imgui.MenuItemBoolV(ui.Icon(iconOr(c.Icon), label), c.Shortcut, false, a.cmds.enabled(it[0])) {
+			if imgui.MenuItemBoolV(ui.Icon(iconOr(c.Icon), label), c.Shortcut, on[it[0]], a.cmds.enabled(it[0])) {
 				c.Run("")
 			}
 			a.markItem("btn:" + it[0])
@@ -275,6 +282,7 @@ func (a *App) partRibbon(r *ribbon) {
 
 	r.group()
 	r.cmd("feature.extrude", 0xf062, "Extrude", false)
+	r.cmd("feature.cut", 0xf0c4, "Cut", false)
 	r.cmd("feature.revolve", ui.FaRotate, "Revolve", false)
 	r.cmd("feature.hole", icHole, "Hole", false)
 	var prims [][2]string
@@ -296,26 +304,30 @@ func (a *App) partRibbon(r *ribbon) {
 
 	r.group()
 	r.cmd("feature.mirror", icMirror, "Mirror", false)
-	r.cmd("feature.pattern", icPattern, "Linear", false)
-	r.cmd("feature.circular", 0xf2f9, "Circular", false)
+	r.menu("feature.patterns", icPattern, "Pattern", "Repeat bodies in a row, a grid or round an axis", [][2]string{
+		{"feature.pattern", "Linear pattern"}, {"feature.circular", "Circular pattern"},
+	})
 	r.end("Pattern")
 
 	r.group()
 	r.cmd("assemble.component", icComponent, "Component", false)
-	r.cmd("assemble.screw", icScrew, "Screw", false)
-	r.cmd("assemble.washer", icWasher, "Washer", false)
-	r.cmd("assemble.nut", icNut, "Nut", false)
-	r.cmd("assemble.copy", icCopy, "Copy", false)
 	r.cmd("assemble.joint", icJoint, "Joint", false)
-	r.cmd("assemble.interference", icInterference, "Clash", a.asm.showClashes)
-	r.cmd("assemble.explode", icExplode, "Explode", a.m13.showExplode)
-	r.cmd("assemble.bom", icBOM, "BOM", a.m13.showBOM)
+	r.menu("assemble.fasteners", icScrew, "Fasteners", "Screw, washer, nut", [][2]string{
+		{"assemble.screw", ""}, {"assemble.washer", ""}, {"assemble.nut", ""},
+	})
+	r.menu("assemble.mechanism", icMechanism, "Mechanism", "Gear, rack, spring, link", [][2]string{
+		{"create.gear", ""}, {"create.rack", ""}, {"assemble.spring", ""}, {"assemble.link", ""},
+	})
 	r.cmd("electronics.open", icCircuit, "Circuit", a.elec.open)
 	r.cmd("motion.open", icMotion, "Motion", a.motion.open)
+	r.menuOn("assemble.more", icBOM, "More", "Copy a component, clashes, exploded view, bill of materials", [][2]string{
+		{"assemble.copy", ""}, {"assemble.interference", ""}, {"assemble.explode", ""}, {"assemble.bom", ""},
+	}, map[string]bool{"assemble.interference": a.asm.showClashes, "assemble.explode": a.m13.showExplode, "assemble.bom": a.m13.showBOM})
 	r.end("Assemble")
 
 	r.group()
 	r.cmd("view.section", icSection, "Section", a.section.on)
+	r.cmd("inspect.ruler", icRuler, "Ruler", a.ruler.on)
 	r.cmd("inspect.mass", 0xf5cd, "Mass", false)
 	r.cmd("simulate.open", icStress, "Stress", a.sim.open)
 	r.cmd("view.params", 0xf1de, "Params", a.showParams)
@@ -326,11 +338,8 @@ func (a *App) partRibbon(r *ribbon) {
 	r.cmd("view.iso", ui.FaHouse, "Home", false)
 	r.cmd("view.ortho", 0xf546, "Ortho", a.cam.Ortho)
 	r.cmd("view.xray", icXRay, "X-ray", a.xrayLit())
-	r.end("View")
-
-	r.group()
 	r.cmd("palette", ui.FaSearch, "Search", false)
-	r.end("More")
+	r.end("View")
 }
 
 func (a *App) sketchRibbon(r *ribbon) {

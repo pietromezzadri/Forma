@@ -60,6 +60,7 @@ type wireSheet struct {
 	notesFor  int        // the circuit they are for
 	user      bool       // panned or zoomed by hand: no fitting as the window resizes
 	lastSize  imgui.Vec2
+	schematic bool // drawn as a schematic: pins as stubs with numbers, references, nets in one colour
 }
 
 // shBox is a box on the sheet: the board or a part.
@@ -566,6 +567,10 @@ func (a *App) wiringBody() {
 	}
 	imgui.SetItemTooltip("Put every box back in its column and every wire back on its square route")
 	imgui.SameLine()
+	imgui.Checkbox("Schematic", &sh.schematic)
+	a.markItem("btn:wiring.schematic")
+	imgui.SetItemTooltip("Draw it as a schematic: each pin a stub with its number, its name inside, the parts by reference (U1, M1, BT1); a dot where wires join")
+	imgui.SameLine()
 	imgui.TextDisabled("Drag any terminal onto another, a part's or the board's, to wire them; drag a box by its title; double-click a wire for a corner, right-click for its colour; Delete takes the selected wire off.")
 
 	issues := c.Issues()
@@ -671,31 +676,98 @@ func (a *App) wiringBody() {
 	}
 
 	// boxes
+	refs := sheetRefs(c)
+	const pinLen = 16.0 // a schematic pin's stub, from the terminal to the body
 	for _, b := range boxes {
 		p0, p1 := sh.toScreen(b.at), sh.toScreen(geom.V2(b.at.X+b.w, b.at.Y+b.h))
 		hd := sh.toScreen(geom.V2(b.at.X+b.w, b.at.Y+shHead))
 		r := float32(4 * sh.zoom)
-		dl.AddRectFilledV(imgui.Vec2{X: p0.X + 3, Y: p0.Y + 3}, imgui.Vec2{X: p1.X + 3, Y: p1.Y + 3}, rgba(0, 0, 0, 0.18), r, 0)
-		title := b.name
 		sub := ""
-		head, body, ink := rgba(0.0, 0.42, 0.52, 1), rgba(0.0, 0.5, 0.6, 1), rgba(1, 1, 1, 1)
 		if b.board {
-			title, sub = "Arduino Uno", "uno"
+			sub = "ATmega328P, Arduino Uno"
+		} else if m := elec.Library[b.model]; m != nil {
+			sub = m.Label
 		} else {
-			head, body, ink = rgba(0.28, 0.3, 0.34, 1), rgba(1, 1, 1, 1), rgba(0.1, 0.1, 0.12, 1)
-			if m := elec.Library[b.model]; m != nil {
-				sub = m.Label
-			} else {
-				sub = b.model + " (not in the library)"
-				head = rgba(0.7, 0.15, 0.1, 1)
+			sub = b.model + " (not in the library)"
+		}
+		// what it is doing, while the study runs
+		act, level := "", 0.0
+		if st != nil && !b.board {
+			if p := st.Parts[b.name]; p != nil {
+				act, level = partActivity(p)
 			}
 		}
-		dl.AddRectFilledV(p0, p1, body, r, 0)
-		dl.AddRectFilledV(p0, hd, head, r, imgui.DrawFlagsRoundCornersTop)
-		dl.AddRectV(p0, p1, rgba(0, 0, 0, 0.45), r, 1, 0)
-		text(geom.V2(b.at.X+6, b.at.Y+3), rgba(1, 1, 1, 1), title, fs)
-		if sh.zoom > 0.55 {
-			text(geom.V2(b.at.X+6, b.at.Y+3+float64(fs)/sh.zoom*0.95), rgba(1, 1, 1, 0.6), clip(sub, 24), fs*0.72)
+		// the body: the whole box, or the schematic's rectangle inside the pins
+		bx0, bx1 := b.at.X, b.at.X+b.w
+		by0 := b.at.Y
+		ink := rgba(0.1, 0.1, 0.12, 1)
+		if sh.schematic {
+			if b.board {
+				bx1 -= pinLen
+			} else {
+				bx0 += pinLen
+			}
+			by0 = b.at.Y + shHead - 4
+			q0, q1 := sh.toScreen(geom.V2(bx0, by0)), sh.toScreen(geom.V2(bx1, b.at.Y+b.h))
+			dl.AddRectFilled(q0, q1, rgba(1, 1, 0.97, 1))
+			red := rgba(0.55, 0.05, 0.05, 1)
+			if elec.Library[b.model] == nil && !b.board {
+				red = rgba(0.9, 0.2, 0.1, 1)
+			}
+			dl.AddRectV(q0, q1, red, 0, float32(math.Max(1, 1.6*sh.zoom)), 0)
+			// the reference above, what it is below
+			ref := refs[b.name]
+			text(geom.V2(bx0, b.at.Y+2), rgba(0.15, 0.15, 0.18, 1), ref, fs)
+			if !b.board && sh.zoom > 0.45 {
+				text(geom.V2(bx0+textW(ref, fs)+5, b.at.Y+2+float64(fs)*0.2/sh.zoom), rgba(0.15, 0.15, 0.18, 0.6), clip(b.name, 18), fs*0.78)
+			}
+			if sh.zoom > 0.45 {
+				text(geom.V2(bx0, b.at.Y+b.h+2), rgba(0.15, 0.15, 0.18, 0.7), clip(sub, 30), fs*0.75)
+			}
+		} else {
+			dl.AddRectFilledV(imgui.Vec2{X: p0.X + 3, Y: p0.Y + 3}, imgui.Vec2{X: p1.X + 3, Y: p1.Y + 3}, rgba(0, 0, 0, 0.18), r, 0)
+			title := b.name
+			head, body := rgba(0.0, 0.42, 0.52, 1), rgba(0.0, 0.5, 0.6, 1)
+			if b.board {
+				title, ink = "Arduino Uno", rgba(1, 1, 1, 1)
+			} else {
+				head, body = rgba(0.28, 0.3, 0.34, 1), rgba(1, 1, 1, 1)
+				if elec.Library[b.model] == nil {
+					head = rgba(0.7, 0.15, 0.1, 1)
+				}
+			}
+			dl.AddRectFilledV(p0, p1, body, r, 0)
+			dl.AddRectFilledV(p0, hd, head, r, imgui.DrawFlagsRoundCornersTop)
+			dl.AddRectV(p0, p1, rgba(0, 0, 0, 0.45), r, 1, 0)
+			text(geom.V2(b.at.X+6, b.at.Y+3), rgba(1, 1, 1, 1), title, fs)
+			if sh.zoom > 0.55 {
+				line, col := sub, rgba(1, 1, 1, 0.6)
+				if act != "" {
+					line, col = strings.ReplaceAll(act, "\n", ", "), rgba(1, 0.78, 0.3, 1)
+				}
+				text(geom.V2(b.at.X+6, b.at.Y+3+float64(fs)/sh.zoom*0.95), col, clip(line, 30), fs*0.72)
+			}
+		}
+		// how hard it works: a bar along the body's foot (green forward,
+		// orange back), and in the schematic its state written inside
+		if st != nil && !b.board {
+			w := (bx1 - bx0 - 4) * math.Min(1, math.Abs(level))
+			if w > 0.5 {
+				col := rgba(0.15, 0.7, 0.25, 1)
+				if level < 0 {
+					col = rgba(0.95, 0.5, 0.1, 1)
+				}
+				dl.AddRectFilled(sh.toScreen(geom.V2(bx0+2, b.at.Y+b.h-5)), sh.toScreen(geom.V2(bx0+2+w, b.at.Y+b.h-2)), col)
+			}
+			if sh.schematic && act != "" && sh.zoom > 0.45 {
+				lines := strings.Split(act, "\n")
+				lh := float64(fs) * 0.72 / sh.zoom
+				y := (by0+b.at.Y+b.h)/2 - lh*float64(len(lines))/2
+				for _, l := range lines {
+					text(geom.V2(bx1-4-textW(l, fs*0.72), y), rgba(0.8, 0.42, 0.0, 1), l, fs*0.72)
+					y += lh
+				}
+			}
 		}
 		// live state
 		if st != nil {
@@ -732,14 +804,62 @@ func (a *App) wiringBody() {
 			if ref == hotTerm || ref == sh.from && sh.drag == "wire" {
 				rad *= 1.6
 			}
-			dl.AddCircleFilled(sh.toScreen(at), rad, col)
-			dl.AddCircleV(sh.toScreen(at), rad, rgba(0, 0, 0, 0.5), 0, 1)
-			if sh.zoom > 0.45 {
-				lx := at.X + 7
-				if dir > 0 {
-					lx = at.X - 7 - textW(t, fs*0.85)
+			tsz := fs * 0.85
+			ty := at.Y - float64(tsz)/2/sh.zoom
+			if sh.schematic {
+				// the pin: a line from the terminal to the body, its number
+				// over it, its name inside the body
+				in := geom.V2(at.X-dir*pinLen, at.Y)
+				pc := rgba(0.55, 0.05, 0.05, 1)
+				seg := []imgui.Vec2{sh.toScreen(at), sh.toScreen(in)}
+				dl.AddPolylineV(&seg[0], 2, pc, float32(math.Max(1, 1.6*sh.zoom)), 0)
+				if hotNet[ref] || ref == hotTerm || ref == sh.from && sh.drag == "wire" {
+					dl.AddCircleFilled(sh.toScreen(at), rad, col)
 				}
-				text(geom.V2(lx, at.Y-float64(fs)*0.85/2/sh.zoom), ink, t, fs*0.85)
+				if sh.zoom > 0.45 {
+					tsz = fs * 0.78
+					ty = at.Y - float64(tsz)/2/sh.zoom
+					if n := pinNumber(b, i); n != "" {
+						nsz := fs * 0.62
+						nx := (at.X+in.X)/2 - textW(n, nsz)/2
+						text(geom.V2(nx, at.Y-float64(nsz)/sh.zoom-0.5), rgba(0.15, 0.15, 0.18, 0.8), n, nsz)
+					}
+					if dir > 0 {
+						x := in.X - 4 - textW(t, tsz)
+						text(geom.V2(x, ty), ink, t, tsz)
+						if p := chipPins[t].port; p != "" && p != t {
+							text(geom.V2(x-5-textW(p, tsz*0.85), at.Y-float64(tsz)*0.85/2/sh.zoom), rgba(0.15, 0.15, 0.18, 0.45), p, tsz*0.85)
+						}
+					} else {
+						text(geom.V2(in.X+4, ty), ink, t, tsz)
+					}
+				}
+			} else {
+				dl.AddCircleFilled(sh.toScreen(at), rad, col)
+				dl.AddCircleV(sh.toScreen(at), rad, rgba(0, 0, 0, 0.5), 0, 1)
+				if sh.zoom > 0.45 {
+					lx := at.X + 7
+					if dir > 0 {
+						lx = at.X - 7 - textW(t, tsz)
+					}
+					text(geom.V2(lx, ty), ink, t, tsz)
+				}
+			}
+			// a board pin's live level: a lamp and HIGH / LOW / PWM / what it reads
+			if b.board && st != nil && sh.zoom > 0.45 {
+				if on, label, ok := pinSignal(st, nw, t); ok {
+					lc := sh.toScreen(geom.V2(b.at.X+8, at.Y))
+					on = math.Max(0, math.Min(1, on))
+					if on > 0.02 {
+						dl.AddCircleFilled(lc, float32(7*sh.zoom), rgba(0.2, 1, 0.3, 0.3*on))
+					}
+					dl.AddCircleFilled(lc, float32(3.6*sh.zoom), rgba(0.15+0.1*on, 0.25+0.7*on, 0.15+0.15*on, 1))
+					lcol := rgba(0.75, 0.9, 1, 1)
+					if sh.schematic {
+						lcol = rgba(0.0, 0.45, 0.15, 1)
+					}
+					text(geom.V2(b.at.X+15, at.Y-float64(fs)*0.68/2/sh.zoom), lcol, label, fs*0.68)
+				}
 			}
 			a.btnRects["term:"+ref] = sh.toScreen(at)
 		}
@@ -749,6 +869,24 @@ func (a *App) wiringBody() {
 	// wires
 	cols := netColours(c)
 	th := float32(math.Max(1.5, 2.6*sh.zoom))
+	// live: each wire glows by its voltage, all under the wires themselves
+	if nw != nil {
+		for i, r := range routes {
+			if i >= len(c.Wires) || len(r) < 2 {
+				continue
+			}
+			v, ok := nw.VoltsAt(c.Wires[i].A)
+			if !ok || math.Abs(v) < 0.05 {
+				continue
+			}
+			g := math.Min(1, math.Abs(v)/5)
+			pts := make([]imgui.Vec2, len(r))
+			for k, p := range r {
+				pts[k] = sh.toScreen(p)
+			}
+			dl.AddPolylineV(&pts[0], int32(len(pts)), rgba(1, 0.7, 0.1, 0.15+0.3*g), th+1.5+2.5*float32(g), 0)
+		}
+	}
 	for i, r := range routes {
 		if i >= len(c.Wires) || i >= len(cols) {
 			break
@@ -761,10 +899,13 @@ func (a *App) wiringBody() {
 			pts[k] = sh.toScreen(p)
 		}
 		col := cols[i]
+		if sh.schematic {
+			col = schematicInk
+		}
 		if i+1 == sh.sel || i+1 == hotWire {
 			dl.AddPolylineV(&pts[0], int32(len(pts)), rgba(0.2, 0.55, 1, 0.45), th+5, 0)
 		}
-		if col[0]+col[1]+col[2] > 2.6 { // a white wire: an outline
+		if !sh.schematic && col[0]+col[1]+col[2] > 2.6 { // a white wire: an outline
 			dl.AddPolylineV(&pts[0], int32(len(pts)), rgba(0.4, 0.4, 0.4, 1), th+1.5, 0)
 		}
 		dl.AddPolylineV(&pts[0], int32(len(pts)), rgba(col[0], col[1], col[2], 1), th, 0)
@@ -780,6 +921,22 @@ func (a *App) wiringBody() {
 				dl.AddRectFilled(imgui.Vec2{X: sh.toScreen(p).X - 4, Y: sh.toScreen(p).Y - 4}, imgui.Vec2{X: sh.toScreen(p).X + 4, Y: sh.toScreen(p).Y + 4}, hc)
 				dl.AddRect(imgui.Vec2{X: sh.toScreen(p).X - 4, Y: sh.toScreen(p).Y - 4}, imgui.Vec2{X: sh.toScreen(p).X + 4, Y: sh.toScreen(p).Y + 4}, rgba(0, 0, 0, 0.8))
 			}
+		}
+	}
+	// junctions: a dot where wires of one net join (a crossing has none)
+	jr := float32(math.Max(2.5, 4.2*sh.zoom))
+	for _, j := range sheetJunctions(wireRoots(c), routes, terms, c) {
+		if j.wire >= len(cols) {
+			continue
+		}
+		col := cols[j.wire]
+		if sh.schematic {
+			col = schematicInk
+		}
+		p := sh.toScreen(j.at)
+		dl.AddCircleFilled(p, jr, rgba(col[0], col[1], col[2], 1))
+		if !sh.schematic {
+			dl.AddCircleV(p, jr, rgba(0, 0, 0, 0.55), 0, 1)
 		}
 	}
 	// the wire being drawn

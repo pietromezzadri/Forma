@@ -73,6 +73,13 @@ type App struct {
 	showParams bool
 
 	section   sectionView
+	ruler     rulerTool
+	tlRoll    int // the timeline marker as last drawn, and the step picked there
+	tlPicked  int
+	rename    renameState
+	measP     geom.Vec3 // the ends of the distance Measure shows (measOK)
+	measQ     geom.Vec3
+	measOK    bool
 	gizmoMode gizmoMode // what dragging a selected feature does (resize, move, turn, scale)
 	modeFor   int       // the feature gizmoMode was set for
 	scale     scaleDrag
@@ -214,6 +221,7 @@ func (a *App) frame() {
 
 	a.backend.NewFrame()
 	clear(a.marked)
+	a.placeSketches()
 	a.buildUI()
 	a.renderScene()
 

@@ -1,0 +1,19 @@
+{
+  "width": 1400, "height": 820, "out": "out/offsets",
+  "shots": [
+    {"name": "a_turned_cylinder", "frames": 6, "do": [
+      "create.cylinder", "wait:10", "view.iso:now", "view.fit", "wait:8",
+      "move:btn:mode.turn@4", "click", "wait:6", "feature.set:Rotate Y=90", "wait:10",
+      "move:step:Cylinder 1@4", "click", "wait:6", "move:btn:mode.resize@4", "click", "wait:6",
+      "view.fit", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "b_sketch_offsets", "frames": 6, "do": [
+      "sketch.xy", "wait:10", "move:btn:sketch.finish@4", "click", "wait:8",
+      "move:step:Sketch 1@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "c_joint_offset", "frames": 6, "do": [
+      "file.open:captures/data/hinged_box.forma", "wait:20", "view.fit", "wait:6",
+      "move:tl:Roll to the end@4", "hold:shift", "wheel:-400@20", "release:shift", "wait:4", "move:step:Lid hinge@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]}
+  ]
+}

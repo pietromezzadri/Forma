@@ -42,13 +42,14 @@ new ones as features land.
   move the loosest geometry when a dimension changes, so this no longer
   happens by itself, but a centre placed off the axis by hand still
   hits it.
-- **K4c Faces that only touch.** Found building the part models: joining a
-  box to a cylinder when the box's top lies in the cylinder's cap and its
-  edge crosses the cap (a horn's arm on its hub, both 3 mm tall: an edge
-  "leaves face's surface by 1e-6 mm"), a box whose face runs through a
-  cylinder's axis (the face "lost all of itself"), and two boxes meeting
-  face to face with their tops level ("edge used twice the same way") all
-  fail. Overlapping them by a fraction of a millimetre works.
+- ~~K4c Faces that only touch~~ (fixed: a box on a hub's cap, a face through
+  a cylinder's axis and boxes side by side with their tops level work, as
+  `TestBooleanTouchingFaces` checks. The last case, a box notching a U's
+  end wall from inside while lying on the floor and against a side wall
+  ("edge used twice the same way"), was an edge running along a face's
+  edge only part of the way and then on across the face: it was never
+  imprinted there. Now it is, and its pieces on the boundary are left out
+  (`coveredByFace`, `TestBooleanNotchFlushTwoFaces`).)
 - **K5 Non-manifold results are refused.** Bodies meeting only along an edge
   or at a point make no solid; the boolean reports an error.
 - **K6 Equal crossing cylinders are a special case.** Two cylinders of one
@@ -233,6 +234,11 @@ new ones as features land.
 - **I3 Section view:** X, Y or Z planes only (not a face or any angle); the cut
   is shown by hatching the inside faces seen through it, not real cap faces,
   so it looks wrong for open (non-solid) geometry.
+- **I4 Rulers** keep the points they were put at: they don't follow the
+  model when a size changes or a body moves (measure again). A point on a
+  curved face is where the cursor's depth puts it, a hair off the surface
+  before it is pulled onto it; points on flat faces, vertices, edges and
+  centres are exact. No angle ruler.
 
 ## Sketcher (`sketch/`)
 
@@ -432,7 +438,8 @@ new ones as features land.
 - **D2 No bounce:** contacts and limits are inelastic, and their overlap is
   worked off a little each step (a part can sit 0.05 mm into another, a
   joint a hundredth of a millimetre or degree past its limit). A joint's
-  two parts never touch each other.
+  two parts, and whatever is welded to each, never touch each other (a pin
+  welded to a lid turns freely in the base's hole).
 - **D3 The joints are a tree:** no loops (a four-bar linkage); a part moved
   by two joints takes the later one; a joint that comes before the joint
   moving the part it is on is left out (a warning says which).
@@ -448,10 +455,49 @@ new ones as features land.
   pass through another between steps.
 - **D7 What a joint can carry:** a spring, damper, friction and drive act on
   its own coordinate (a cylindrical joint's angle); no spring between two
-  points of two parts, no gears, racks or cams linking joints (M23).
+  points of two parts. (Gears, racks and cams linking joints: M23, see
+  D9.)
 - **D8 Materials:** one density a part (the study's or the component's own,
   not a body's), one friction coefficient a pair (the root of the two
   parts', the floor 0.7); a study isn't kept with its time line (EL7).
+
+## Mechanisms (`ops/gear.go`, `doc/gears.go`, `doc/links.go`, `doc/springs.go`, `dyn/couple.go`, `dyn/teeth.go`, `doc/print_layout.go`; M23)
+
+- **D9 Teeth meet as involutes, not as solids:** in a study two parts'
+  gears and racks push each other along their lines of action, only where
+  both teeth's involutes reach; a tooth's tip striking another's flank
+  outside that stretch isn't felt (place a sector so a tooth meets the
+  rack at the pitch point, or it passes into the rack until the involutes
+  meet), and the solids of the teeth themselves don't collide. Parallel
+  axes only; one friction coefficient (0.15). A link is a constraint: its
+  pair moves by the ratio exactly, meshed or not, with no backlash.
+- **D10 Gear kinds:** spur gears and straight racks only, external teeth,
+  module and pressure angle given (no diametral pitch, profile shift,
+  undercut correction, internal ring gears, helical, bevel, worm or
+  planetary sets). "auto" ratio needs a gear on each joint's axis
+  (a rack lying along the slider for a rack and pinion); otherwise type the
+  ratio in.
+- **D11 Cams:** the follower is flat and slides along a line through the
+  cam's axis (no roller or offset followers, no pivoting arms); the cam's
+  outline is sampled at 1° from its solid as last built.
+- **D12 Springs:** helical compression springs on slider joints only (no
+  extension or torsion springs, none between two points of two parts);
+  linear both ways (a squashed-solid spring pushes on without a stop, a
+  stretched one pulls); its mass isn't in the study; drawn by stretching
+  its free shape, so its wire thins and thickens with it.
+- **D13 Links and springs need their joints in the study:** a joint left
+  out of it (D3) takes its links and springs with it; a link's follower
+  can't also have a drive of its own (the drive is dropped, with a
+  warning). In the design, links are applied in timeline order, so a chain
+  (A drives B drives C) wants its links in that order, and a loop of links
+  isn't refused but fights itself. A follower held at its limit in the
+  design leaves the driver free to go on.
+- **D14 Export for printing:** a part is laid on a flat face with all of it
+  on one side (the least overhang steeper than 45° more than 2 mm off the
+  bed, then the biggest face; none flat: as it stands, on its lowest
+  point); no supports, brims or turning in the bed's plane, and parts are
+  set out in rows on a 250 mm bed without checking it fits. Magnets are
+  pockets only: no magnetic force in a study.
 
 ## Drawings (`drawing/`, `app/drawing_ui.go`; M16)
 

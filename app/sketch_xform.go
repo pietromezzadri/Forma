@@ -165,7 +165,7 @@ func (sm *sketchMode) xformDrag(a *App) {
 	switch h := x.handle; {
 	case h == 0:
 		t = geom.Vec2{X: a.snapLen(d.X, k), Y: a.snapLen(d.Y, k)}
-		x.label = "Δ " + fmtLen(t.X) + ", " + fmtLen(t.Y)
+		x.label = "by " + fmtLen(t.X) + ", " + fmtLen(t.Y)
 	case h <= 4:
 		// corner: even scale about the opposite corner
 		hp := handlePoints(lo, hi)

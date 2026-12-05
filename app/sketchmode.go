@@ -31,10 +31,10 @@ var toolNames = [...]string{"Select", "Line", "Rectangle", "Circle", "Arc", "Poi
 
 var toolHints = [...]string{
 	"Click to select, drag points and curves to move them. Esc clears.",
-	"Click to place points; the line chains on. Esc or right-click stops.",
-	"Click two opposite corners.",
-	"Click the centre, then a point on the circle.",
-	"Click the centre, the start, then the end (counter-clockwise).",
+	"Click to place points, or type a length (Tab: its angle) and press Enter; the line chains on. Esc stops.",
+	"Click two opposite corners, or type the width (Tab: the height) and press Enter.",
+	"Click the centre, then a point on the circle, or type the diameter and press Enter.",
+	"Click the centre, the start (or type the radius and press Enter), then the end (counter-clockwise).",
 	"Click to place a point.",
 	"Click a line, circle or arc; or two points, a point and a line, or two lines.",
 	"Click the start, two handles, then the end; it chains on smoothly. Esc stops.",
@@ -87,6 +87,11 @@ type sketchMode struct {
 
 	dimRects map[int][4]float32 // constraint ID → label rect (last frame)
 	hoverDim int
+
+	// sizes typed while drawing (sketch_typed.go), and an arc's radius
+	// typed before its end is clicked
+	typed typedState
+	arcR  typedVal
 }
 
 func (a *App) enterSketch(item *SketchItem) {
@@ -96,7 +101,7 @@ func (a *App) enterSketch(item *SketchItem) {
 	item.Visible = true
 	item.markDirty()
 	item.S.Solve()
-	pl := item.S.Plane
+	pl := item.plane()
 	target := pl.O
 	if b := item.S.Bounds(); !b.Empty() {
 		target = pl.At2(geom.Vec2{X: b.Center().X, Y: b.Center().Y})
@@ -119,18 +124,18 @@ func (a *App) finishSketch() {
 
 // cursor2 is the cursor on the sketch plane, in sketch coordinates.
 func (sm *sketchMode) cursor2(a *App) (geom.Vec2, bool) {
-	p, ok := a.rayPlane(sm.item.S.Plane)
+	p, ok := a.rayPlane(sm.item.plane())
 	if !ok {
 		return geom.Vec2{}, false
 	}
-	l := sm.item.S.Plane.ToLocal(p)
+	l := sm.item.plane().ToLocal(p)
 	return geom.Vec2{X: l.X, Y: l.Y}, true
 }
 
 // screen distance in UI units between two sketch points
 func (a *App) skScreenDist(s *sketch.Sketch, p, q geom.Vec2) float64 {
-	sp, ok1 := a.toScreen(s.Plane.At2(p))
-	sq, ok2 := a.toScreen(s.Plane.At2(q))
+	sp, ok1 := a.toScreen(a.planeOf(s).At2(p))
+	sq, ok2 := a.toScreen(a.planeOf(s).At2(q))
 	if !ok1 || !ok2 {
 		return math.Inf(1)
 	}
@@ -207,6 +212,18 @@ func (sm *sketchMode) snap(a *App) (snapPt, bool) {
 			sp.p.X, sp.hv, sp.label = prev.X, 2, "vertical"
 		}
 	}
+	// a circle's or arc's radius snaps as a length, not its point to the
+	// grid (a grid point's distance from the centre is rarely round)
+	if len(sm.clicks) == 1 && (sm.tool == toolCircle || sm.tool == toolArc) {
+		c0 := sm.clicks[0].p
+		if d := c.Sub(c0); d.Len() > 0 {
+			r := a.snapLen(d.Len(), a.dragKeys())
+			if r <= 0 {
+				r = d.Len()
+			}
+			return snapPt{p: c0.Add(d.Norm().Scale(r))}, true
+		}
+	}
 	if k := a.dragKeys(); k.snap {
 		sub := a.increment()
 		if k.fine {
@@ -268,6 +285,8 @@ func (sm *sketchMode) cancel() {
 	sm.chain, sm.first = 0, 0
 	sm.prevSpline, sm.splineFirst = 0, 0
 	sm.dimFirst = Ref{}
+	sm.typed = typedState{}
+	sm.arcR = typedVal{}
 }
 
 func (sm *sketchMode) setTool(t sketchTool) {
@@ -279,7 +298,6 @@ func (sm *sketchMode) press(a *App) {
 	if sm.editOpen {
 		return
 	}
-	s := sm.item.S
 	if sm.hoverDim != 0 {
 		a.toggleSelect(Ref{Kind: KindDim, Item: sm.item.ID, Local: sm.hoverDim}, imgui.CurrentIO().KeyCtrl())
 		return
@@ -288,6 +306,17 @@ func (sm *sketchMode) press(a *App) {
 	if !ok {
 		return
 	}
+	if sm.typed.on {
+		// a click with sizes typed takes them (the cursor gives the way)
+		sm.commitTyped(a)
+		return
+	}
+	sm.place(a, sp)
+}
+
+// place takes a click of the tool in hand at sp.
+func (sm *sketchMode) place(a *App, sp snapPt) {
+	s := sm.item.S
 	switch sm.tool {
 	case toolSelect:
 		if sm.xformPress(a) {
@@ -383,7 +412,11 @@ func (sm *sketchMode) press(a *App) {
 		c := sm.pointFor(c0)
 		pst := sm.pointFor(st)
 		pen := sm.pointFor(en)
-		s.AddArc(c, pst, pen)
+		arc := s.AddArc(c, pst, pen)
+		if sm.arcR.expr != "" {
+			sm.dimension(sketch.Radius, []int{arc.ID}, sm.arcR.v, sm.arcR.expr)
+			sm.arcR = typedVal{}
+		}
 		sm.snapConstraints(c, c0)
 		sm.snapConstraints(pst, st)
 		sm.snapConstraints(pen, en)
@@ -464,7 +497,7 @@ func (sm *sketchMode) drag(a *App) {
 		to := snap2(sm.dragFrom.Add(v.Sub(sm.dragStart)))
 		s.Drag(e.ID, s.P(e.Pts[0]), to)
 		d := s.P(e.Pts[0]).Sub(sm.dragFrom)
-		sm.dragLabel = "Δ " + fmtLen(d.X) + ", " + fmtLen(d.Y)
+		sm.dragLabel = "by " + fmtLen(d.X) + ", " + fmtLen(d.Y)
 		if e.Kind == sketch.Line {
 			sm.dragLabel += "   (" + fmtLen(s.P(e.Pts[0]).Dist(s.P(e.Pts[1]))) + " mm)"
 		}
@@ -721,6 +754,9 @@ func needs(k sketch.ConKind) string {
 
 // deleteSelection removes the selected sketch geometry and dimensions.
 func (a *App) deleteSelection() {
+	if a.dw == nil && a.rulerDelete() {
+		return
+	}
 	if a.dw != nil && a.sk == nil {
 		a.drawingDelete()
 		return
@@ -763,8 +799,11 @@ func (sm *sketchMode) drawPreview(a *App, v render.View) {
 	if !ok || len(sm.clicks) == 0 {
 		return
 	}
+	if tp, ok := sm.typedPoint(a, sp); ok {
+		sp = tp // the sizes typed so far
+	}
 	s := sm.item.S
-	pl := s.Plane
+	pl := sm.item.plane()
 	var pts [][]geom.Vec3
 	c0 := sm.clicks[0].p
 	switch sm.tool {

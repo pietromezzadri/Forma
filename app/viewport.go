@@ -189,6 +189,7 @@ func (a *App) viewportWindow() {
 	a.drawOverlays(dl)
 	imgui.End()
 	a.section.panel(a)
+	a.rulerPanel()
 	a.modeBar()
 }
 
@@ -293,6 +294,9 @@ func (a *App) viewportInput() {
 }
 
 func (a *App) leftPress() {
+	if a.rulerPress() {
+		return
+	}
 	if a.vp.handle.press() {
 		return
 	}
@@ -319,6 +323,9 @@ func (a *App) leftDrag() {
 }
 
 func (a *App) leftRelease(moved bool) {
+	if a.rulerRelease() {
+		return
+	}
 	if a.vp.handle.release(a) {
 		return
 	}
@@ -631,7 +638,7 @@ func (a *App) gridSpec(wpp float32) render.Grid {
 	step := niceStep(float64(wpp) * 24 * float64(a.vp.scale))
 	plane := geom.World
 	if a.sk != nil {
-		plane = a.sk.item.S.Plane
+		plane = a.sk.item.plane()
 	}
 	fade := float32(a.cam.Dist * 8)
 	if a.cam.Ortho {

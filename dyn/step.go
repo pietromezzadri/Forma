@@ -38,6 +38,8 @@ type row struct {
 	// bearing's friction (up to fric) together
 	drive bool
 	fric  float64
+	// a couple's row: its impulse is the couple's reaction
+	couple *Couple
 }
 
 // driveImpulse is the drive and friction's impulse together on a row: the
@@ -154,6 +156,9 @@ func (m *Model) Step(dt float64) {
 		if r.coord != nil {
 			r.coord.Reaction += r.sign * r.lam / dt
 		}
+		if r.couple != nil {
+			r.couple.Reaction += r.couple.Sign * r.lam / dt
+		}
 	}
 	for i := range m.lastContacts {
 		c := &m.lastContacts[i]
@@ -248,6 +253,7 @@ func (m *Model) addRow(j []float64, target, lo, hi float64, coord *Coord) int {
 	r.d = dot(r.j, r.w)
 	r.target, r.lo, r.hi, r.coord, r.normal, r.mu, r.lam = target, lo, hi, coord, -1, 0, 0
 	r.drive, r.fric = false, 0
+	r.couple = nil
 	return len(ws.rows) - 1
 }
 
@@ -304,6 +310,7 @@ func (m *Model) buildRows(dt float64, qd []float64) {
 			}
 		}
 	}
+	m.coupleRows(dt, qd)
 	m.contactRows(dt, qd)
 }
 

@@ -25,6 +25,7 @@ var (
 		{Name: "Wavefront OBJ (*.obj)", Patterns: []string{"*.obj"}},
 		{Name: "3MF for slicers, in colour (*.3mf)", Patterns: []string{"*.3mf"}},
 	}
+	printFilter = zenity.FileFilters{{Name: "3MF for slicers (*.3mf)", Patterns: []string{"*.3mf"}}}
 	importFilter = zenity.FileFilters{
 		{Name: "STEP, STL and 3MF (*.step, *.stp, *.stl, *.3mf)", Patterns: []string{"*.step", "*.stp", "*.stl", "*.3mf"}},
 		{Name: "STEP (*.step, *.stp)", Patterns: []string{"*.step", "*.stp"}},

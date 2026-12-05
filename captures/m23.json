@@ -1,0 +1,25 @@
+{
+  "width": 1600, "height": 900, "out": "out/m23",
+  "shots": [
+    {"name": "a_gearlift_closed", "frames": 8, "do": [
+      "motion.example:gear-lift", "view.iso:now", "view.fit", "camto:-150,-22", "wait:30",
+      "browser.pick:Base", "view.xray", "wait:4", "log"
+    ]},
+    {"name": "b_gearlift_opening", "frames": 8, "do": [
+      "motion.run", "wait:40"
+    ]},
+    {"name": "c_gearlift_open", "frames": 8, "do": [
+      "wait:90"
+    ]},
+    {"name": "d_gearlift_print", "frames": 8, "do": [
+      "motion.reset", "file.print:captures/out/m23/gear_lift_print.3mf", "file.new",
+      "file.import:captures/out/m23/gear_lift_print.3mf", "view.iso:now", "view.fit", "camto:-35,-40", "wait:30", "log"
+    ]},
+    {"name": "e_hinged_closed", "frames": 8, "do": [
+      "motion.example:hinged", "view.iso:now", "view.fit", "camto:150,-28", "wait:30", "log"
+    ]},
+    {"name": "f_hinged_open", "frames": 8, "do": [
+      "motion.run", "wait:150"
+    ]}
+  ]
+}

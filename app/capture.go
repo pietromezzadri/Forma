@@ -194,6 +194,12 @@ func (c *captureRun) do(act string) {
 		return
 	case "addclick":
 		// add what is under the cursor to the selection (a Ctrl-click)
+		if a.hover.Kind == KindFace && a.vp.hasCursor {
+			if a.selAt == nil {
+				a.selAt = map[Ref]geom.Vec3{}
+			}
+			a.selAt[a.hover] = a.vp.cursor3
+		}
 		a.toggleSelect(a.hover, true)
 		return
 	case "camto":

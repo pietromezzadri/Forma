@@ -57,6 +57,9 @@ type SketchItem struct {
 	gpu     *sketchGPU
 	dirty   bool
 	m       *Document
+	// shown: the plane it is drawn on when moves have carried its piece (moved)
+	shown geom.Frame
+	moved bool
 }
 
 func bodyKey(fid, k int) int { return doc.BodyKey(fid, k) }
@@ -272,7 +275,7 @@ func (d *Document) Bounds() geom.Box {
 			continue
 		}
 		for _, c := range []geom.Vec3{sb.Min, sb.Max, {X: sb.Min.X, Y: sb.Max.Y}, {X: sb.Max.X, Y: sb.Min.Y}} {
-			b.Add(s.S.Plane.At2(geom.Vec2{X: c.X, Y: c.Y}))
+			b.Add(s.plane().At2(geom.Vec2{X: c.X, Y: c.Y}))
 		}
 	}
 	return b
@@ -378,6 +381,7 @@ func (s *SketchItem) upload(chordTol float64) *sketchGPU {
 	}
 	s.dirty = false
 	sk := s.S
+	fr := s.plane() // where it is drawn (moved with its piece)
 	if s.F != nil && s.F.Regions != nil {
 		s.Regions = s.F.Regions
 	} else {
@@ -389,7 +393,7 @@ func (s *SketchItem) upload(chordTol float64) *sketchGPU {
 	var pids []uint32
 	for _, e := range sk.Ents {
 		if e.Kind == sketch.Point {
-			pts = append(pts, sk.Plane.At2(sk.P(e.ID)))
+			pts = append(pts, fr.At2(sk.P(e.ID)))
 			pids = append(pids, uint32(e.ID))
 			continue
 		}
@@ -398,7 +402,7 @@ func (s *SketchItem) upload(chordTol float64) *sketchGPU {
 			for _, l := range sk.TextContours(e) {
 				var p3 []geom.Vec3
 				for _, p := range sketch.SegPoints2(l, chordTol) {
-					p3 = append(p3, sk.Plane.At2(p))
+					p3 = append(p3, fr.At2(p))
 				}
 				if len(p3) > 1 {
 					p3 = append(p3, p3[0])
@@ -414,14 +418,14 @@ func (s *SketchItem) upload(chordTol float64) *sketchGPU {
 		}
 		var p3 []geom.Vec3
 		for _, p := range sk.Polyline(e, chordTol) {
-			p3 = append(p3, sk.Plane.At2(p))
+			p3 = append(p3, fr.At2(p))
 		}
 		pl := render.Polyline{ID: uint32(e.ID), Pts: p3}
 		if e.Kind == sketch.Spline {
 			// its control legs, drawn like construction lines
 			var legs []geom.Vec3
 			for _, p := range e.Pts {
-				legs = append(legs, sk.Plane.At2(sk.P(p)))
+				legs = append(legs, fr.At2(sk.P(p)))
 			}
 			constr = append(constr, render.Polyline{ID: uint32(e.ID), Pts: legs})
 		}
@@ -457,8 +461,8 @@ func (s *SketchItem) upload(chordTol float64) *sketchGPU {
 		}
 		base := int32(len(rp))
 		for _, p := range pts2 {
-			rp = append(rp, sk.Plane.At2(p))
-			rn = append(rn, sk.Plane.Z)
+			rp = append(rp, fr.At2(p))
+			rn = append(rn, fr.Z)
 			rid = append(rid, uint32(ri+1))
 		}
 		for _, t := range geom.Triangulate(pts2, segs) {

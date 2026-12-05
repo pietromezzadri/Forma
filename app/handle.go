@@ -38,7 +38,7 @@ type handleSet struct {
 func (s *handleSet) update(a *App) {
 	s.hs = s.hs[:0]
 	f := a.selFeature()
-	if a.sk != nil || f == nil || !f.Active || a.gizmoMode != modeResize {
+	if a.sk != nil || f == nil || !f.Active || a.gizmoMode != modeResize || a.ruler.on {
 		s.dragging = false
 		s.f = nil
 		return
@@ -139,9 +139,44 @@ func (s *handleSet) update(a *App) {
 			add(at.Add(geom.V3(R, 0, 0)), Z, rm, 0, put("Tube radius"), func(t float64) string { return "r " + mm(t) })
 		}
 	}
+	// on the body where the moves after the step have put it (a cylinder
+	// turned on its side by the gizmo)
+	if x, ok := a.movedBy(f); ok {
+		for i := range s.hs {
+			s.hs[i].base, s.hs[i].dir = x.Pt(s.hs[i].base), x.Dir(s.hs[i].dir)
+		}
+	}
 	if s.active >= len(s.hs) {
 		s.dragging = false
 	}
+}
+
+// movedBy is what the move steps after f have done to its first body, if
+// any moved it: their turns and moves, one after another.
+func (a *App) movedBy(f *doc.Feature) (geom.Xform, bool) { return a.movedAfter(f, bodyKey(f.ID, 0)) }
+
+// movedAfter is what the move steps after f have done to the body key.
+func (a *App) movedAfter(f *doc.Feature, key int) (geom.Xform, bool) {
+	d := a.doc.D
+	x, moved, after := geom.Identity, false, false
+	for _, g := range d.Features {
+		if g.ID == f.ID {
+			after = true
+			continue
+		}
+		if !after || g.Kind != doc.KMove || !g.Active || g.Err != "" {
+			continue
+		}
+		for _, t := range g.Targets {
+			if t == key {
+				if m, err := d.MoveXform(g); err == nil {
+					x, moved = x.Then(m), true
+				}
+				break
+			}
+		}
+	}
+	return x, moved
 }
 
 // extrudeBase is where an extrude's arrow starts (the middle of its

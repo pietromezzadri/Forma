@@ -1,0 +1,27 @@
+{
+  "width": 1400, "height": 820, "out": "out/ruler",
+  "shots": [
+    {"name": "a_placing", "frames": 6, "do": [
+      "create.box", "wait:10", "view.iso:now", "view.fit", "wait:8",
+      "move:btn:inspect.ruler@4", "click", "wait:4",
+      "move:w:0,0,20@6", "wait:3", "click", "wait:3",
+      "move:w:40,30,20@6", "wait:3", "click", "wait:3",
+      "move:w:40,0,0@6", "wait:3", "click", "wait:3",
+      "move:w:40,0,20@6", "wait:3", "click", "wait:3",
+      "move:w:20,0,10@6", "wait:3", "click", "wait:3",
+      "move:w:20,30,20@6", "wait:6"
+    ]},
+    {"name": "b_picked", "frames": 6, "do": [
+      "key:escape", "wait:3", "move:w:20,15,20@6", "wait:4", "click", "wait:6", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "c_kept_from_measure", "frames": 6, "do": [
+      "key:escape", "key:escape", "wait:3",
+      "move:w:30,22,20@6", "wait:3", "click", "wait:3",
+      "hold:ctrl", "move:w:0,0,0@6", "wait:3", "click", "release:ctrl", "wait:6",
+      "move:btn:measure.keep@4", "wait:4"
+    ]},
+    {"name": "d_kept", "frames": 6, "do": [
+      "click", "wait:6", "move:vp:0.98,0.98@2", "wait:6"
+    ]}
+  ]
+}

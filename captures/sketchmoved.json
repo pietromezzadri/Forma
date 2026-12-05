@@ -1,0 +1,21 @@
+{
+  "width": 1400, "height": 820, "out": "out/sketchmoved",
+  "shots": [
+    {"name": "a_moved", "frames": 6, "do": [
+      "sketch.xy", "wait:15",
+      "move:btn:tool.rect@4", "click", "move:sk:-10,-10@6", "click", "move:sk:10,10@6", "click", "wait:4",
+      "move:btn:sketch.finish@4", "click", "wait:8", "view.iso:now", "view.fit", "wait:6",
+      "move:w:0,0,0@6", "click", "wait:4", "feature.extrude", "wait:15", "edit.clear",
+      "move:w:0,0,0@4", "wait:2", "view.fit", "wait:6", "inputs",
+      "move:step:Extrude 1@4", "click", "wait:4", "move:btn:feature.move@4", "click", "wait:10",
+      "feature.set:Move X=40", "feature.set:Rotate Z=30", "wait:15", "edit.clear", "view.fit", "wait:8",
+      "move:step:Sketch 1@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "b_editing", "frames": 6, "do": [
+      "move:step:Sketch 1@4", "dclick", "wait:15", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "c_editing_iso", "frames": 6, "do": [
+      "view.iso:now", "view.fit", "wait:10", "move:vp:0.98,0.98@2", "wait:6"
+    ]}
+  ]
+}

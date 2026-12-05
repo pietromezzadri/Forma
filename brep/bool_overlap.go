@@ -258,3 +258,31 @@ func splitPlanes(a, b geom.Surface) []geom.Plane {
 	}
 	return out
 }
+
+// coveredByFace: e lies wholly along f's edges (two boxes side by side).
+// An edge running along one of them only part of the way (a cutter's edge
+// on a floor, flush with a wall's foot and going on past the wall's end)
+// still crosses the face there and is imprinted; its pieces on the
+// boundary are left out when the face is split.
+func (c *bctx) coveredByFace(e *Edge, f *Face) bool {
+	if !c.overlapsFace(e, f) {
+		return false
+	}
+	fes := faceEdges(f)
+	pts := c.samples[e].pts
+	for i := 0; i+1 < len(pts); i++ {
+		for _, q := range []geom.Vec3{pts[i], pts[i].Lerp(pts[i+1], 0.5), pts[i+1]} {
+			on := false
+			for _, fe := range fes {
+				if c.onEdge(fe, q) {
+					on = true
+					break
+				}
+			}
+			if !on {
+				return false
+			}
+		}
+	}
+	return true
+}

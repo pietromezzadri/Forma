@@ -103,6 +103,7 @@ func (a *App) browserPanel() {
 	if imgui.TreeNodeExStrV(ui.Icon(ui.FaLayer, "Bodies")+"###bodies", imgui.TreeNodeFlagsDefaultOpen|imgui.TreeNodeFlagsSpanAvailWidth) {
 		shown := map[int]bool{}
 		for _, b := range a.doc.Bodies {
+			first := !shown[b.F.ID]
 			if shown[b.F.ID] && len(b.F.Bodies) > 1 {
 				// one eye per feature
 				imgui.Dummy(imgui.Vec2{X: imgui.FrameHeight(), Y: 1})
@@ -115,11 +116,14 @@ func (a *App) browserPanel() {
 			if b.F.XRay {
 				label += "  (x-ray)"
 			}
+			if first && a.renameField(b.F, "browser", -1) {
+				continue
+			}
 			if imgui.SelectableBoolV(fmt.Sprintf("%s##b%d", ui.Icon(bodyIcon(b.F), label), b.ID), a.browserPicked(b.ID), 0, imgui.Vec2{}) {
 				a.pickBrowser(b.ID)
 			}
 			a.markItem("item:" + b.Name)
-			a.featureMenu(b.F)
+			a.featureMenu(b.F, "browser")
 		}
 		if len(a.doc.Bodies) == 0 {
 			imgui.TextDisabled("none yet: Create → Box…")
@@ -134,6 +138,9 @@ func (a *App) browserPanel() {
 			if a.sk != nil && a.sk.item == s {
 				name += "  (editing)"
 			}
+			if a.renameField(s.F, "browser", -1) {
+				continue
+			}
 			if imgui.SelectableBoolV(fmt.Sprintf("%s##s%d", name, s.ID), a.browserPicked(s.ID), 0, imgui.Vec2{}) {
 				a.pickBrowser(s.ID)
 			}
@@ -141,7 +148,7 @@ func (a *App) browserPanel() {
 			if imgui.IsItemHovered() && imgui.IsMouseDoubleClicked(imgui.MouseButtonLeft) && a.sk == nil {
 				a.enterSketch(s)
 			}
-			a.featureMenu(s.F)
+			a.featureMenu(s.F, "browser")
 		}
 		if len(a.doc.Sketches) == 0 {
 			imgui.TextDisabled("none yet: Sketch on XY…")
@@ -152,11 +159,14 @@ func (a *App) browserPanel() {
 }
 
 // featureMenu is a feature's right-click menu (browser and timeline).
-func (a *App) featureMenu(f *doc.Feature) {
+func (a *App) featureMenu(f *doc.Feature, where string) {
 	if !imgui.BeginPopupContextItem() {
 		return
 	}
 	i := a.doc.D.Index(f.ID)
+	if imgui.MenuItemBoolV("Rename", "F2", false, true) {
+		a.startRename(f, where)
+	}
 	if f.Kind == doc.KSketch && a.sk == nil {
 		if imgui.MenuItemBool("Edit sketch") {
 			if it := a.doc.Sketch(bodyKey(f.ID, 0)); it != nil {
@@ -184,6 +194,10 @@ func (a *App) featureMenu(f *doc.Feature) {
 	}
 	if f.Kind != doc.KSketch && imgui.MenuItemBoolV("X-ray (see through)", "", f.XRay, true) {
 		f.XRay = !f.XRay
+		a.doc.Commit()
+	}
+	if f.Kind != doc.KSketch && imgui.MenuItemBoolV("Not printed", "", f.NoPrint, true) {
+		f.NoPrint = !f.NoPrint
 		a.doc.Commit()
 	}
 	imgui.Separator()
@@ -236,6 +250,13 @@ func (a *App) propertiesPanel() {
 				imgui.SeparatorText(ui.Icon(icMeasure, "Measure"))
 				for _, m := range ms {
 					imgui.TextUnformatted(m)
+				}
+				if a.measOK && len(a.sel) == 2 {
+					if imgui.SmallButton(ui.Icon(icRuler, "Keep as a ruler")) {
+						a.addRuler(a.measP, a.measQ)
+						a.sel = a.sel[:0]
+					}
+					a.markItem("btn:measure.keep")
 				}
 			}
 		}
@@ -298,15 +319,7 @@ func (a *App) combo(label string, cur string, options []string, disabled map[str
 
 func (a *App) featureProperties(f *doc.Feature) {
 	imgui.SeparatorText(ui.Icon(kindIcon(f.Kind), doc.KindLabel(f.Kind)))
-	name := f.Name
-	imgui.SetNextItemWidth(-1)
-	imgui.InputTextWithHint("##name", "name", &name, 0, nil)
-	if name != f.Name && name != "" {
-		f.Name = name
-	}
-	if imgui.IsItemDeactivatedAfterEdit() {
-		a.doc.Commit()
-	}
+	a.nameField(f)
 	if f.Err != "" {
 		imgui.PushStyleColorVec4(imgui.ColText, colErr)
 		imgui.TextWrapped(f.Err)
@@ -332,9 +345,20 @@ func (a *App) featureProperties(f *doc.Feature) {
 			f.Inputs["Direction"] = m
 			a.doc.Commit()
 		}
-		a.exprField(f, "Distance", " mm")
-		if f.Inputs["Direction"] == "Two sides" {
-			a.exprField(f, "Distance 2", " mm")
+		ext := f.Inputs["Extent"]
+		if ext == "" {
+			ext = doc.ExtrudeExtents[0]
+		}
+		if m, ok := a.combo("Extent", ext, doc.ExtrudeExtents, nil); ok {
+			f.Inputs["Extent"] = m
+			a.doc.Commit()
+		}
+		a.markItemLeft("prop:Extent")
+		if f.Inputs["Extent"] != "Through all" {
+			a.exprField(f, "Distance", " mm")
+			if f.Inputs["Direction"] == "Two sides" {
+				a.exprField(f, "Distance 2", " mm")
+			}
 		}
 		flip := f.Inputs["Flip"] == "1"
 		if imgui.Checkbox("Flip direction", &flip) {
@@ -372,6 +396,9 @@ func (a *App) featureProperties(f *doc.Feature) {
 		a.opCombo(f)
 	default:
 		if a.circuitProperties(f) {
+			return
+		}
+		if a.mechanismProperties(f) {
 			return
 		}
 		if a.assemblyProperties(f) {
@@ -427,14 +454,20 @@ func (a *App) useSelectedLine(f *doc.Feature) {
 // along its normal, turned about it, along its own axes; or put on the
 // face selected now (a curved one touching it where it was clicked).
 func (a *App) sketchPlacement(f *doc.Feature) {
-	imgui.SeparatorText("Placement")
+	if !section("Placement", true) {
+		return
+	}
 	imgui.TextDisabled(planeText(f.Plane, a.doc.D))
 	units := map[string]string{"Offset": " mm", "Turn": "°", "Move X": " mm", "Move Y": " mm"}
 	for _, n := range doc.SketchPlacement {
 		if f.Inputs[n] == "" {
 			f.Inputs[n] = "0"
 		}
-		a.exprField(f, n, units[n])
+		if r := a.lengthRange(); n == "Turn" {
+			a.offsetField(f, n, units[n], -180, 180)
+		} else {
+			a.offsetField(f, n, units[n], -r, r)
+		}
 	}
 	if ref, ok := a.planeFor(""); ok && a.sk == nil {
 		if imgui.Button(ui.Icon(ui.FaPen, "Put on the selected face")) {
@@ -464,10 +497,30 @@ func planeText(p *doc.PlaneRef, d *doc.Document) string {
 
 func (a *App) bodyInfo(b *BodyItem) {
 	imgui.SeparatorText(b.Name)
+	if err := brep.Check(b.Body); err != nil {
+		imgui.TextColored(colErr, "Invalid: "+err.Error())
+	} else {
+		imgui.TextColored(colOK, "Valid solid")
+	}
+	if b.Mesh != nil && b.mass == nil {
+		imgui.SameLine()
+		imgui.TextDisabled(fmt.Sprintf("· ~%s mm³", fmtSig(b.Mesh.Volume())))
+	}
+	a.massPanel(b)
+	if !section(fmt.Sprintf("More##body%d", b.ID), false) {
+		imgui.SetItemTooltip("X-ray, printed or not, colour, faces and edges")
+		return
+	}
 	if imgui.Checkbox("X-ray (see through)##xray", &b.F.XRay) {
 		a.doc.Commit()
 	}
 	imgui.SetItemTooltip("Draw it see-through, with its hidden edges dashed; clicks go through it to what is inside")
+	printed := !b.F.NoPrint
+	if imgui.Checkbox("Printed##print", &printed) {
+		b.F.NoPrint = !printed
+		a.doc.Commit()
+	}
+	imgui.SetItemTooltip("Off for a part that isn't printed (a deck of cards, a bought motor, a magnet): Export for printing leaves it out")
 	// its colour, shown in the view and written to 3MF for printing in
 	// colour (this body's own; a 3MF part comes in with the file's)
 	col := [3]float32{colBody[0], colBody[1], colBody[2]}
@@ -491,16 +544,9 @@ func (a *App) bodyInfo(b *BodyItem) {
 	v, e, f, r, s := b.Body.Counts()
 	imgui.Text(fmt.Sprintf("%d faces · %d edges · %d vertices", f, e, v))
 	imgui.Text(fmt.Sprintf("%d shell · %d rings · genus %d", s, r, brep.Genus(b.Body)))
-	if err := brep.Check(b.Body); err != nil {
-		imgui.TextColored(colErr, "Invalid: "+err.Error())
-	} else {
-		imgui.TextColored(colOK, "Valid solid")
+	if b.Mesh != nil {
+		imgui.Text(fmt.Sprintf("Area  ~%s mm²", fmtSig(b.Mesh.Area())))
 	}
-	if b.Mesh != nil && b.mass == nil {
-		imgui.Text(fmt.Sprintf("Volume  ~%s mm³", fmtSig(b.Mesh.Volume())))
-		imgui.Text(fmt.Sprintf("Area    ~%s mm²", fmtSig(b.Mesh.Area())))
-	}
-	a.massPanel(b)
 }
 
 // timelinePanel is the history: every feature in order, the rollback
@@ -531,13 +577,29 @@ func (a *App) timelinePanel() {
 	if len(d.Features) == 0 {
 		imgui.TextDisabled("The design's steps appear here.")
 	}
+	// the steps in a strip of their own that scrolls sideways (the wheel,
+	// Shift+wheel or its scrollbar), the roll buttons staying put
+	h := imgui.FrameHeight() + imgui.CurrentStyle().ScrollbarSize() + imgui.CurrentStyle().ItemSpacing().Y + 2
+	imgui.BeginChildStrV("##steps", imgui.Vec2{X: 0, Y: h}, imgui.ChildFlagsNone, imgui.WindowFlagsHorizontalScrollbar)
+	// a step to bring into view: one just picked, or the marker just moved
+	var showLo, showHi float32
+	show := false
+	inView := func(want bool) {
+		if want {
+			showLo, showHi, show = imgui.ItemRectMin().X, imgui.ItemRectMax().X, true
+		}
+	}
+	movedMarker := n != a.tlRoll
+	a.tlRoll = n
 	marker := func() {
 		imgui.PushStyleColorVec4(imgui.ColButton, imgui.Vec4{X: 0.88, Y: 0.62, Z: 0.28, W: 1})
 		imgui.ButtonV("##marker", imgui.Vec2{X: 6, Y: imgui.FrameHeight()})
 		imgui.PopStyleColor()
 		imgui.SetItemTooltip("Timeline marker: steps after it are rolled back")
+		inView(movedMarker)
 		imgui.SameLine()
 	}
+	picked := 0
 	if n == 0 && len(d.Features) > 0 {
 		marker()
 	}
@@ -556,26 +618,72 @@ func (a *App) timelinePanel() {
 			imgui.PushStyleColorVec4(imgui.ColText, imgui.Vec4{X: 0.5, Y: 0.5, Z: 0.5, W: 1})
 			pushed++
 		}
-		if imgui.Button(fmt.Sprintf("%s##t%d", ui.Icon(kindIcon(f.Kind), f.Name), f.ID)) {
-			a.pickBrowser(bodyKey(f.ID, 0))
+		// a sketch the next step is built from sits tucked against it, a
+		// shade lighter
+		tucked := f.Kind == doc.KSketch && i+1 < len(d.Features) && usesSketch(d.Features[i+1], f)
+		if tucked && !sel && f.Err == "" {
+			imgui.PushStyleColorVec4(imgui.ColButton, imgui.Vec4{X: 0.26, Y: 0.29, Z: 0.35, W: 1})
+			pushed++
 		}
-		a.markItem("step:" + f.Name)
-		imgui.PopStyleColorV(int32(pushed))
-		if f.Err != "" {
-			imgui.SetItemTooltip(f.Err)
-		}
-		if imgui.IsItemHovered() && imgui.IsMouseDoubleClicked(imgui.MouseButtonLeft) && f.Kind == doc.KSketch && a.sk == nil {
-			if it := a.doc.Sketch(bodyKey(f.ID, 0)); it != nil {
-				a.enterSketch(it)
+		if !a.renameField(f, "timeline", max(120, imgui.CalcTextSize(f.Name).X+30)) {
+			// only the names given by hand are written out: the rest show
+			// their icon, and their name on hover
+			label := ui.Icon(kindIcon(f.Kind), "")
+			if !defaultName(f) || !ui.Icons {
+				label = ui.Icon(kindIcon(f.Kind), f.Name)
+			}
+			if imgui.Button(fmt.Sprintf("%s##t%d", label, f.ID)) {
+				a.pickBrowser(bodyKey(f.ID, 0))
+			}
+			a.markItem("step:" + f.Name)
+			tip := f.Name
+			if f.Err != "" {
+				tip += "\n" + f.Err
+			}
+			if !f.Active {
+				tip += map[bool]string{true: "\n(suppressed)", false: "\n(rolled back)"}[f.Off]
+			}
+			imgui.SetItemTooltip(tip + "\nDouble-click: " + map[bool]string{true: "edit it", false: "rename it"}[f.Kind == doc.KSketch] + " · F2: rename")
+			if imgui.IsItemHovered() && imgui.IsMouseDoubleClicked(imgui.MouseButtonLeft) {
+				if f.Kind == doc.KSketch {
+					if it := a.doc.Sketch(bodyKey(f.ID, 0)); it != nil && a.sk == nil {
+						a.enterSketch(it)
+					}
+				} else {
+					a.startRename(f, "timeline")
+				}
 			}
 		}
-		a.featureMenu(f)
-		imgui.SameLine()
+		if sel && picked == 0 {
+			picked = f.ID
+			inView(f.ID != a.tlPicked)
+		}
+		imgui.PopStyleColorV(int32(pushed))
+		a.featureMenu(f, "timeline")
+		if tucked {
+			imgui.SameLineV(0, 1)
+		} else {
+			imgui.SameLine()
+		}
 		if i == n-1 && n < len(d.Features) {
 			marker()
 		}
 	}
 	imgui.NewLine()
+	a.tlPicked = picked
+	if show {
+		// scrolled so it lies a third of the way in, if it is out of sight
+		x0, w := imgui.WindowPos().X, imgui.WindowWidth()
+		if showLo < x0 || showHi > x0+w {
+			imgui.SetScrollXFloat(imgui.ScrollX() + showLo - x0 - w/3)
+		}
+	}
+	// the plain wheel scrolls the strip sideways (it has nothing to scroll
+	// up and down)
+	if io := imgui.CurrentIO(); imgui.IsWindowHovered() && io.MouseWheel() != 0 && io.MouseWheelH() == 0 && !io.KeyShift() {
+		imgui.SetScrollXFloat(imgui.ScrollX() - io.MouseWheel()*imgui.FontSize()*5)
+	}
+	imgui.EndChild()
 	imgui.End()
 }
 

@@ -211,7 +211,12 @@ func (a *App) newJoint(typ string) {
 			if fc == nil {
 				continue
 			}
-			j, err = a.doc.D.JointRefFor(b.ID, fc, nil, nil, geom.Vec3{})
+			if at, ok := a.selAt[r]; ok {
+				// where it was clicked, snapped to the face's points or whole mm
+				j, err = a.doc.D.JointRefAt(b.ID, fc, doc.SnapAnchor(b.Body, fc, at, 3))
+			} else {
+				j, err = a.doc.D.JointRefFor(b.ID, fc, nil, nil, geom.Vec3{})
+			}
 		case KindEdge:
 			b, e := a.refEdge(r)
 			if e == nil {
@@ -322,11 +327,19 @@ func (a *App) assemblyProperties(f *doc.Feature) bool {
 				unit = "°"
 			}
 			label := k
-			if motion != k && f.Inputs["Type"] != "Cylindrical" {
+			offset := motion != k && f.Inputs["Type"] != "Cylindrical"
+			if offset {
 				label += " offset"
 			}
 			imgui.TextDisabled(label)
-			a.exprField(f, k, unit)
+			switch {
+			case !offset: // the motion has its own slider below
+				a.exprField(f, k, unit)
+			case k == "Angle":
+				a.offsetField(f, k, unit, -180, 180)
+			default:
+				a.offsetField(f, k, unit, -a.lengthRange(), a.lengthRange())
+			}
 		}
 		flip := f.Inputs["Flip"] == "1"
 		if imgui.Checkbox("Flip", &flip) {
@@ -337,11 +350,13 @@ func (a *App) assemblyProperties(f *doc.Feature) bool {
 			f.Joint[0], f.Joint[1] = f.Joint[1], f.Joint[0]
 			a.doc.Commit()
 		}
+		a.jointAnchors(f)
 		if motion != "" {
 			imgui.SeparatorText("Motion")
 			a.limitProperties(f, motion)
 			a.motionSlider(f, motion)
 			a.jointDynamics(f, motion)
+			a.jointMechanisms(f)
 		}
 		return true
 	}
@@ -513,5 +528,34 @@ func (a *App) clashWindow() {
 	if !open {
 		a.asm.showClashes = false
 		a.freeClashes()
+	}
+}
+
+// jointAnchors: where each end sits on a flat face (its centre or where it
+// was picked), and the anchor nudged along the world's axes.
+func (a *App) jointAnchors(f *doc.Feature) {
+	imgui.SeparatorText("Anchor")
+	choices := []string{"Where picked", "Face centre"}
+	for i := range f.Joint {
+		j := &f.Joint[i]
+		if j.At == nil {
+			continue
+		}
+		end := "Fixed end"
+		if i == 1 {
+			end = "Moving end"
+		}
+		cur := choices[0]
+		if j.Anchor == doc.AnchorCentre {
+			cur = choices[1]
+		}
+		if v, ok := a.combo(end+"##anchor"+strconv.Itoa(i), cur, choices, nil); ok {
+			j.Anchor = map[string]string{choices[0]: doc.AnchorPicked, choices[1]: doc.AnchorCentre}[v]
+			a.doc.Commit()
+		}
+	}
+	imgui.TextDisabled("Move the anchor (mm, along X, Y, Z)")
+	for _, k := range []string{"Offset X", "Offset Y", "Offset Z"} {
+		a.offsetField(f, k, " mm", -a.lengthRange(), a.lengthRange())
 	}
 }

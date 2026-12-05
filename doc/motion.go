@@ -63,6 +63,10 @@ type Motion struct {
 	joints []motionJoint
 	drives []motionDrive
 	left   float64
+
+	keyed          []keyedJoint   // driven from the keys (motion_keys.go)
+	springs        []motionSpring // spring steps, drawn stretching (motion_links.go)
+	throttle, turn float64
 }
 
 // MotionPart is a part of the study.
@@ -78,6 +82,7 @@ type motionJoint struct {
 	joint   int // dyn joint
 	input   string
 	angular bool
+	centre  geom.Vec3 // the moving part's middle (mm), where the design has it
 }
 
 // motionDrive couples a circuit part to a joint coordinate: q = (φ − zero)
@@ -112,6 +117,9 @@ func (d *Document) NewMotion() (*Motion, error) {
 	byGroup := map[int]*part{}
 	var all geom.Box
 	for _, r := range d.Bodies {
+		if d.isSpringBody(r) {
+			continue
+		}
 		g := ExplodeGroup(r.Comp, r.Key)
 		p := byGroup[g]
 		if p == nil {
@@ -258,8 +266,30 @@ func (d *Document) NewMotion() (*Motion, error) {
 			b.Friction = f
 		}
 	}
+	mo.addTeeth(d, func(r *BodyRef) (int, bool) {
+		if d.isSpringBody(r) {
+			return 0, false
+		}
+		i, ok := index[ExplodeGroup(r.Comp, r.Key)]
+		return i, ok
+	})
+	mo.weldedApart()
+	mo.addLinks(d)
+	mo.addSprings(d)
 	if err := m.Build(); err != nil {
 		return nil, err
+	}
+	mo.setupKeys(d)
+	mo.dropLinkedKeys()
+	// a car whose body is held where it is can't go anywhere
+	if !set.LooseFall {
+		for _, mj := range mo.joints {
+			j := m.Joints[mj.joint]
+			if j.Wheel != nil && j.Parent >= 0 && m.Bodies[j.Parent].Fixed {
+				mo.Warn = append(mo.Warn, fmt.Sprintf("%s is on a part held in place: tick Loose parts fall to let the car drive", j.Name))
+				break
+			}
+		}
 	}
 
 	// the circuit
@@ -301,6 +331,11 @@ func (d *Document) optIn(f *Feature, name string, def float64) float64 {
 // motionJoint turns a joint feature into a dyn joint.
 func (d *Document) motionJoint(f *Feature, parent, child int, bodies []*brep.Body) (*dyn.Joint, motionJoint, error) {
 	mj := motionJoint{feature: f.ID, input: MotionInput(f)}
+	var box geom.Box
+	for _, b := range bodies {
+		box.Union(b.Bounds())
+	}
+	mj.centre = box.Center()
 	ax := f.JointAxis
 	j := &dyn.Joint{Name: f.Name, Parent: parent, Child: child,
 		Origin: ax.O.Scale(1e-3), Axis: ax.Z}
@@ -356,6 +391,14 @@ func (d *Document) motionJoint(f *Feature, parent, child int, bodies []*brep.Bod
 		case "Position":
 			c.Drive = dyn.Drive{Mode: dyn.Position, Target: d.optIn(f, "Drive value", value) * si,
 				MaxSpeed: d.optIn(f, "Drive speed", 0) * si, MaxForce: d.optIn(f, "Drive force", 0) * force}
+		}
+		// driven from the keys (motion_keys.go sets the targets)
+		switch f.Inputs["Keys"] {
+		case KeysDrive:
+			c.Drive = dyn.Drive{Mode: dyn.Speed, MaxForce: d.optIn(f, "Drive force", 0) * force}
+		case KeysSteer:
+			c.Drive = dyn.Drive{Mode: dyn.Position, MaxSpeed: d.optIn(f, "Drive speed", 120) * si,
+				MaxForce: d.optIn(f, "Drive force", 0) * force}
 		}
 		return c
 	}
@@ -505,6 +548,19 @@ func (mo *Motion) couple(st *Study) {
 			p.Coupled = true
 		}
 		mo.drives = append(mo.drives, md)
+		// the circuit's motor or servo has the joint: its keys (or drive)
+		// would hold it against it
+		keyed := mo.keyed[:0]
+		for _, k := range mo.keyed {
+			if k.joint != dj {
+				keyed = append(keyed, k)
+			}
+		}
+		if len(keyed) < len(mo.keyed) {
+			mo.Warn = append(mo.Warn, fmt.Sprintf("%s is driven by the circuit's %s: its keys are left out", mo.Model.Joints[dj].Name, dr.part.Label()))
+		}
+		mo.keyed = keyed
+		mo.Model.Joints[dj].Coords[0].Drive = dyn.Drive{}
 	}
 	mo.feedBack()
 }
@@ -576,6 +632,9 @@ func (mo *Motion) Poses() map[int]geom.Xform {
 		}
 		x := mo.Model.Bodies[i].X
 		out[p.Group] = geom.Xform{R: x.R, T: x.T.Scale(1e3)}
+	}
+	for _, s := range mo.springs {
+		out[s.group] = mo.springPose(s)
 	}
 	return out
 }

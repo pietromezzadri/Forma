@@ -22,6 +22,15 @@ import (
 // follows from it.
 func (d *Document) Regenerate() {
 	d.evalParams()
+	// links set the joints they drive first (M23); one that couldn't be
+	// worked out yet (its joints not placed) is, by a second pass
+	if d.applyLinks() && !d.relinking {
+		defer func() {
+			d.relinking = true
+			d.Regenerate()
+			d.relinking = false
+		}()
+	}
 	active := d.ActiveCount()
 	sigs := map[int]uint64{}
 	var state []*BodyRef
@@ -82,11 +91,15 @@ type BodyRef struct {
 	Comp  int
 	Local *brep.Body
 	Place geom.Xform
+	// Moved: how joints have moved a body of the design's own (not a
+	// component's) since it was made, so a joint end given as a frame on it
+	// follows it; nil when none has
+	Moved *geom.Xform
 }
 
 func (f *Feature) makesBodies() bool {
 	switch f.Kind {
-	case KSketch, KMesh, KCircuit:
+	case KSketch, KMesh, KCircuit, KLink:
 		return false
 	}
 	return true
@@ -278,7 +291,17 @@ func (d *Document) signature(f *Feature, sigs map[int]uint64) uint64 {
 	for _, k := range tnames {
 		fmt.Fprintf(h, "%s=%q;", k, d.texts[k])
 	}
-	for _, dep := range f.deps() {
+	deps := f.deps()
+	if f.Inputs["Extent"] == "Through all" {
+		// as long as every body before it reaches (an extrude's or a hole's)
+		for _, g := range d.Features {
+			if g.ID == f.ID {
+				break
+			}
+			deps = append(deps, g.ID)
+		}
+	}
+	for _, dep := range deps {
 		fmt.Fprintf(h, "dep%d=%d;", dep, sigs[dep])
 		if g := d.Feature(dep); g != nil {
 			fmt.Fprintf(h, "gen%d;", g.Gen)
@@ -289,7 +312,7 @@ func (d *Document) signature(f *Feature, sigs map[int]uint64) uint64 {
 
 func (d *Document) build(f *Feature) error {
 	switch f.Kind {
-	case KBox, KCylinder, KCone, KSphere, KTorus, KThread:
+	case KBox, KCylinder, KCone, KSphere, KTorus, KThread, KGear, KRack:
 		b, err := d.buildPrim(f)
 		if err != nil {
 			return err
@@ -316,6 +339,10 @@ func (d *Document) build(f *Feature) error {
 		return d.buildComponent(f)
 	case KCircuit:
 		return d.buildCircuit(f)
+	case KLink:
+		return d.buildLink(f)
+	case KSpring:
+		return d.buildSpring(f)
 	case KMove, KMirror, KPattern, KFillet, KChamfer, KShell, KJoint, KEmboss, KCombine, KSplit:
 		return nil // they work on the bodies there are (modify)
 	default:
@@ -327,6 +354,9 @@ func (d *Document) build(f *Feature) error {
 func (d *Document) buildPrim(f *Feature) (*brep.Body, error) {
 	v := map[string]float64{}
 	for _, kv := range PrimInputs[f.Kind] {
+		if DirInputs[kv[0]] {
+			continue
+		}
 		x, err := d.input(f, kv[0])
 		if err != nil {
 			return nil, err
@@ -351,6 +381,27 @@ func (d *Document) buildPrim(f *Feature) (*brep.Body, error) {
 		b, err = ops.Torus(fr, v["Major radius"], v["Tube radius"])
 	case KThread:
 		b, err = ops.ThreadedRod(ops.ThreadSpec{F: fr, D: v["Diameter"], P: v["Pitch"], Z0: 0, Z1: v["Height"], Internal: v["Internal"] != 0})
+	case KGear:
+		var g ops.GearSpec
+		if g, err = d.GearSpecOf(f); err == nil {
+			var ax geom.Frame
+			if ax, err = gearFrame(f, at); err == nil {
+				b, err = ops.Gear(f.Name, g, ax, v["Thickness"])
+			}
+		}
+	case KRack:
+		along, ok1 := ParseDir(f.Inputs["Along"])
+		toward, ok2 := ParseDir(f.Inputs["Teeth toward"])
+		switch {
+		case !ok1 || !ok2:
+			err = fmt.Errorf("Along and Teeth toward are X, Y or Z (or −X…)")
+		case math.Abs(along.Dot(toward)) > 1e-9:
+			err = fmt.Errorf("the teeth must point across the rack, not along it")
+		default:
+			rf := geom.Frame{O: at, X: along, Y: toward, Z: along.Cross(toward)}
+			b, err = ops.Rack(f.Name, ops.RackSpec{Module: v["Module"], Teeth: int(math.Round(v["Teeth"])),
+				Pressure: v["Pressure angle"], Backlash: v["Backlash"], Base: v["Base"]}, rf, v["Width"])
+		}
 	}
 	if b != nil {
 		b.Name = f.Name
@@ -485,7 +536,7 @@ func (d *Document) buildSweep(f *Feature) error {
 			var b *brep.Body
 			var err error
 			if f.Kind == KExtrude {
-				d0, d1, e := d.extent(f)
+				d0, d1, e := d.extent(f, plane)
 				if e != nil {
 					return e
 				}
@@ -511,21 +562,61 @@ func (d *Document) buildSweep(f *Feature) error {
 	return nil
 }
 
-// extent is an extrude's span along the sketch normal.
-func (d *Document) extent(f *Feature) (float64, float64, error) {
-	dist, err := d.input(f, "Distance")
-	if err != nil {
+// ExtrudeExtents are how far an extrude goes (input "Extent"): its
+// Distance, or through every body there is before it (a cut right through
+// a part, whatever its size becomes).
+var ExtrudeExtents = []string{"Distance", "Through all"}
+
+// throughAll is how far past a plane every body before the step reaches,
+// along its normal either way, with a millimetre to spare (0: no bodies).
+func (d *Document) throughAll(pl geom.Frame) float64 {
+	reach := 0.0
+	for _, r := range d.state {
+		bb := r.Body.Bounds()
+		for i := 0; i < 8; i++ {
+			c := geom.V3(pick3(i&1 != 0, bb.Max.X, bb.Min.X), pick3(i&2 != 0, bb.Max.Y, bb.Min.Y), pick3(i&4 != 0, bb.Max.Z, bb.Min.Z))
+			reach = math.Max(reach, math.Abs(c.Sub(pl.O).Dot(pl.Z)))
+		}
+	}
+	if reach == 0 {
+		return 0
+	}
+	return reach + 1
+}
+
+func pick3(c bool, a, b float64) float64 {
+	if c {
+		return a
+	}
+	return b
+}
+
+// extent is an extrude's span along the sketch normal of plane pl.
+func (d *Document) extent(f *Feature, pl geom.Frame) (float64, float64, error) {
+	var dist, d2 float64
+	var err error
+	through := f.Inputs["Extent"] == "Through all"
+	if through {
+		if dist = d.throughAll(pl); dist == 0 {
+			return 0, 0, fmt.Errorf("there is no body to go through yet")
+		}
+		d2 = dist
+	} else if dist, err = d.input(f, "Distance"); err != nil {
 		return 0, 0, err
 	}
 	flip := f.Inputs["Flip"] == "1"
 	switch f.Inputs["Direction"] {
 	case "Symmetric":
 		dist = math.Abs(dist)
+		if through {
+			dist *= 2
+		}
 		return -dist / 2, dist / 2, nil
 	case "Two sides":
-		d2, err := d.input(f, "Distance 2")
-		if err != nil {
-			return 0, 0, err
+		if !through {
+			if d2, err = d.input(f, "Distance 2"); err != nil {
+				return 0, 0, err
+			}
 		}
 		a, b := -math.Abs(d2), math.Abs(dist)
 		if flip {

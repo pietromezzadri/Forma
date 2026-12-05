@@ -368,7 +368,7 @@ func (c *bctx) intersect() error {
 	imprinted := map[[2]any]bool{}
 	imprint := func(e *Edge, f *bface) {
 		k := [2]any{e, f}
-		if imprinted[k] || c.overlapsFace(e, f.f) {
+		if imprinted[k] || c.coveredByFace(e, f.f) {
 			return
 		}
 		imprinted[k] = true

@@ -42,7 +42,7 @@
     {"name": "s06_pattern", "frames": 6, "do": [
       "say:Circular pattern: the lug, six times round the boss",
       "move:step:Box 2@22", "click", "wait:6",
-      "move:btn:feature.circular@22", "click", "wait:15",
+      "move:btn:feature.patterns@22", "click", "wait:3", "move:btn:feature.circular@6", "click", "wait:15",
       "move:prop:Count@22", "click", "wait:3", "key:ctrl+a", "type:6", "key:enter", "wait:35"
     ]},
     {"name": "s07_chamfer", "frames": 6, "do": [

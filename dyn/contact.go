@@ -89,8 +89,10 @@ func (s *Shape) field(pos []geom.Vec3, tris [][3]int) {
 	for ti, t := range tris {
 		a, b, c := pos[t[0]], pos[t[1]], pos[t[2]]
 		lo, hi := a.Min(b).Min(c), a.Max(b).Max(c)
-		x0, y0, _ := s.cellOf(lo, math.Ceil)
-		x1, y1, _ := s.cellOf(hi, math.Floor)
+		// a column or two either way: one on a vertex's x or y, nudged
+		// into the triangle, mustn't be left out of its list by rounding
+		x0, y0, _ := s.cellOf(lo, math.Floor)
+		x1, y1, _ := s.cellOf(hi, math.Ceil)
 		for y := y0; y <= y1; y++ {
 			for x := x0; x <= x1; x++ {
 				cols[y*s.NX+x] = append(cols[y*s.NX+x], ti)
@@ -292,7 +294,11 @@ const (
 // bodies don't (they are fitted together), and two fixed ones never do.
 func (m *Model) collides(a, b int) bool {
 	A, B := m.Bodies[a], m.Bodies[b]
-	if A.Collision == nil || B.Collision == nil || (A.Fixed && B.Fixed) {
+	if A.Fixed && B.Fixed {
+		return false
+	}
+	// by their fields, or by their teeth
+	if (A.Collision == nil || B.Collision == nil) && (len(A.Teeth) == 0 || len(B.Teeth) == 0) {
 		return false
 	}
 	for _, j := range m.Joints {
@@ -351,25 +357,32 @@ func (m *Model) contacts() []contact {
 				continue
 			}
 			A, B := m.Bodies[ai], m.Bodies[bi]
-			if !overlap(m.worldBox(A), m.worldBox(B), contactMargin) {
+			// meshing teeth touch by their flanks; the fields leave them be
+			tcs, meshing := m.toothContacts(ai, bi)
+			out = append(out, tcs...)
+			if A.Collision == nil || B.Collision == nil || !overlap(m.worldBox(A), m.worldBox(B), contactMargin) {
 				continue
 			}
 			mu := math.Sqrt(bmu(A) * bmu(B))
 			var cs []contact
-			cs = pointsInto(cs, A, B, ai, bi, mu)
-			cs = pointsInto(cs, B, A, bi, ai, mu)
+			cs = pointsInto(cs, A, B, ai, bi, mu, meshing)
+			cs = pointsInto(cs, B, A, bi, ai, mu, meshing)
 			out = append(out, spread(cs)...)
 		}
 	}
 	return out
 }
 
-// pointsInto: A's points that are in (or within the margin of) B.
-func pointsInto(cs []contact, A, B *Body, ai, bi int, mu float64) []contact {
+// pointsInto: A's points that are in (or within the margin of) B (with
+// skipTeeth, not those in A's own teeth).
+func pointsInto(cs []contact, A, B *Body, ai, bi int, mu float64, skipTeeth bool) []contact {
 	inv := B.X.Inverse()
 	bs := B.Collision
 	lo, hi := bs.Min, bs.Min.Add(geom.V3(float64(bs.NX-1), float64(bs.NY-1), float64(bs.NZ-1)).Scale(bs.Cell))
 	for _, p := range A.Collision.Points {
+		if skipTeeth && A.inTeeth(p) {
+			continue
+		}
 		w := A.X.Pt(p)
 		l := inv.Pt(w)
 		if l.X < lo.X || l.Y < lo.Y || l.Z < lo.Z || l.X > hi.X || l.Y > hi.Y || l.Z > hi.Z {

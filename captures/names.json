@@ -1,0 +1,34 @@
+{
+  "width": 1400, "height": 820, "out": "out/names",
+  "shots": [
+    {"name": "a_body_props", "frames": 6, "do": [
+      "sketch.xy", "wait:15",
+      "move:btn:tool.rect@4", "click", "move:sk:-10,-10@6", "click", "move:sk:10,10@6", "click", "wait:4",
+      "move:btn:sketch.finish@4", "click", "wait:8", "view.iso:now", "view.fit", "wait:6",
+      "move:w:0,0,0@6", "click", "wait:4", "feature.extrude", "wait:15", "edit.clear",
+      "move:step:Extrude 1@4", "click", "wait:4", "move:btn:feature.move@4", "click", "wait:10",
+      "feature.set:Move X=40", "wait:15", "edit.clear", "view.fit", "wait:8",
+      "move:step:Extrude 1@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:6"
+    ]},
+    {"name": "b_f2_typing", "frames": 4, "do": [
+      "key:f2", "wait:4", "type:Deck", "wait:4"
+    ]},
+    {"name": "c_f2_named", "frames": 6, "do": [
+      "key:enter", "wait:8"
+    ]},
+    {"name": "d_dclick_move", "frames": 4, "do": [
+      "move:step:Move 1@4", "dclick", "wait:4", "type:Slide it over", "wait:4"
+    ]},
+    {"name": "e_named_all", "frames": 6, "do": [
+      "key:enter", "wait:8", "move:vp:0.98,0.98@2", "wait:4"
+    ]},
+    {"name": "f_sketch_name", "frames": 6, "do": [
+      "move:step:Sketch 1@4", "dclick", "wait:15",
+      "move:prop:Name@4", "click", "wait:2", "key:ctrl+a", "type:Deck outline", "key:enter", "wait:6",
+      "move:vp:0.98,0.98@2", "wait:4"
+    ]},
+    {"name": "g_finished", "frames": 6, "do": [
+      "move:btn:sketch.finish@4", "click", "wait:10", "view.iso:now", "view.fit", "move:step:Deck@4", "click", "wait:6", "move:btn:feature.patterns@4", "click", "wait:6"
+    ]}
+  ]
+}

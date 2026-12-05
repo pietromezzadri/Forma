@@ -482,8 +482,29 @@ func (a *App) modifyProperties(f *doc.Feature) bool {
 			}
 		}
 		if len(names) > 0 {
-			imgui.TextWrapped("Target: " + names[0])
+			// which body is the target: any of them, without selecting again
+			if m, ok := a.combo("Target", names[0], names, nil); ok {
+				for i, n := range names {
+					if n == m && i > 0 {
+						t := f.Targets[i]
+						copy(f.Targets[1:i+1], f.Targets[:i])
+						f.Targets[0] = t
+						a.doc.Commit()
+						break
+					}
+				}
+			}
+			a.markItemLeft("prop:Target")
 			imgui.TextWrapped("Tools: " + strings.Join(names[1:], ", "))
+			if len(f.Targets) == 2 {
+				imgui.SameLine()
+				if imgui.SmallButton(ui.Icon(0xf362, "Swap")) {
+					f.Targets[0], f.Targets[1] = f.Targets[1], f.Targets[0]
+					a.doc.Commit()
+				}
+				a.markItem("btn:combine.swap")
+				imgui.SetItemTooltip("The tool becomes the target and the target the tool")
+			}
 		}
 		if bs := a.selectedBodies(); len(bs) >= 2 {
 			if imgui.SmallButton(fmt.Sprintf("Use the %d selected (the first is the target)", len(bs))) {
@@ -521,7 +542,7 @@ func (a *App) modifyProperties(f *doc.Feature) bool {
 		if f.Plane != nil && f.Plane.Std == "" {
 			imgui.TextDisabled(planeText(f.Plane, a.doc.D))
 		}
-		a.exprField(f, "Offset", " mm")
+		a.offsetField(f, "Offset", " mm", -a.lengthRange(), a.lengthRange())
 		imgui.TextDisabled("Moves the plane along its normal (toward the front).")
 		comboIn("Keep", "Keep", doc.SplitKeeps)
 		imgui.TextDisabled("Both: the body keeps the front, the back is a new body.")
@@ -778,7 +799,7 @@ func (a *App) samplePoints(r Ref) []geom.Vec3 {
 		return out
 	case KindSkPoint:
 		if s := a.doc.Sketch(r.Item); s != nil && s.S.Ent(r.Local) != nil {
-			return []geom.Vec3{s.S.Plane.At2(s.S.P(r.Local))}
+			return []geom.Vec3{s.plane().At2(s.S.P(r.Local))}
 		}
 	}
 	return nil
@@ -830,6 +851,9 @@ func edgeLength(e *brep.Edge) float64 {
 // measureLines are what the selection measures, one line each.
 func (a *App) measureLines() []string {
 	var out []string
+	// the two points a distance runs between, kept for "Keep as a ruler"
+	a.measOK = false
+	keep := func(p, q geom.Vec3) { a.measP, a.measQ, a.measOK = p, q, p.Dist(q) > 1e-9 }
 	v3 := func(p geom.Vec3) string { return fmt.Sprintf("(%s, %s, %s)", fmtLen(p.X), fmtLen(p.Y), fmtLen(p.Z)) }
 	if len(a.sel) == 1 {
 		r := a.sel[0]
@@ -873,6 +897,16 @@ func (a *App) measureLines() []string {
 		_, f1 := a.refFace(r1)
 		p0, _ := doc.PlaneOf(f0)
 		p1, _ := doc.PlaneOf(f1)
+		// from the middle of the first face straight across to the second
+		if ps := a.samplePoints(r0); len(ps) > 0 {
+			var m geom.Vec3
+			for _, p := range ps {
+				m = m.Add(p)
+			}
+			m = m.Scale(1 / float64(len(ps)))
+			m = m.Sub(d0.Scale(m.Sub(p0.O).Dot(d0)))
+			keep(m, m.Add(d0.Scale(p1.O.Sub(m).Dot(d0))))
+		}
 		out = append(out, "Distance "+fmtLen(math.Abs(p1.O.Sub(p0.O).Dot(d0)))+" mm (parallel faces)")
 		return out
 	}
@@ -887,15 +921,18 @@ func (a *App) measureLines() []string {
 			}
 		}
 		exact := len(ps) == 1 && len(qs) == 1
+		keep(bp, bq)
 		// a point and a flat face: exactly, square to the face
 		if len(ps) == 1 && ok1 && n1 {
 			_, f := a.refFace(r1)
 			fr, _ := doc.PlaneOf(f)
 			best, exact = math.Abs(ps[0].Sub(fr.O).Dot(fr.Z)), true
+			keep(ps[0], ps[0].Sub(fr.Z.Scale(ps[0].Sub(fr.O).Dot(fr.Z))))
 		} else if len(qs) == 1 && ok0 && n0 {
 			_, f := a.refFace(r0)
 			fr, _ := doc.PlaneOf(f)
 			best, exact = math.Abs(qs[0].Sub(fr.O).Dot(fr.Z)), true
+			keep(qs[0].Sub(fr.Z.Scale(qs[0].Sub(fr.O).Dot(fr.Z))), qs[0])
 		}
 		mark := "~"
 		if exact {
@@ -904,7 +941,7 @@ func (a *App) measureLines() []string {
 		out = append(out, "Distance "+mark+fmtLen(best)+" mm")
 		if exact && len(ps) == 1 && len(qs) == 1 {
 			d := bq.Sub(bp)
-			out = append(out, fmt.Sprintf("ΔX %s  ΔY %s  ΔZ %s", fmtLen(d.X), fmtLen(d.Y), fmtLen(d.Z)))
+			out = append(out, fmt.Sprintf("Along X %s · Y %s · Z %s", fmtLen(d.X), fmtLen(d.Y), fmtLen(d.Z)))
 		}
 	}
 	if ok0 && ok1 {

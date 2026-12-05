@@ -1,0 +1,25 @@
+{
+  "width": 1400, "height": 820, "out": "out/typed",
+  "shots": [
+    {"name": "a_circle_typing", "frames": 6, "do": [
+      "snap.step:0.5", "sketch.xy", "wait:15", "view.fit", "wait:6",
+      "move:btn:tool.circle@4", "click", "move:sk:0,0@6", "wait:3", "click",
+      "move:sk:13.7,4.2@6", "wait:3", "type:12.5", "wait:4"
+    ]},
+    {"name": "b_rect_typing", "frames": 6, "do": [
+      "key:enter", "wait:4", "log",
+      "move:btn:tool.rect@4", "click", "move:sk:30,10@6", "wait:3", "click",
+      "move:sk:61,33@6", "wait:3", "type:40", "key:tab", "wait:2", "type:25+5", "wait:4"
+    ]},
+    {"name": "c_lines_arc", "frames": 6, "do": [
+      "key:enter", "wait:4",
+      "move:btn:tool.line@4", "click", "move:sk:-50,-20@6", "wait:3", "click",
+      "move:sk:-20,-20.6@6", "wait:3", "type:30", "key:enter", "wait:4",
+      "move:sk:-10,10@6", "wait:3", "type:22", "key:tab", "wait:2", "type:90", "key:enter", "wait:4", "key:escape", "wait:2",
+      "move:btn:tool.arc@4", "click", "move:sk:0,45@6", "wait:3", "click",
+      "move:sk:6.1,49.3@6", "wait:3", "type:8", "key:enter", "wait:4", "move:sk:-10,45@6", "wait:3", "click", "wait:4",
+      "move:btn:tool.circle@4", "click", "move:sk:60,-30@6", "wait:3", "click", "move:sk:67.3,-24.9@6", "wait:3", "click", "wait:4",
+      "move:btn:tool.select@4", "click", "move:vp:0.98,0.98@2", "wait:6", "log"
+    ]}
+  ]
+}

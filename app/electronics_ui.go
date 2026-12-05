@@ -73,9 +73,14 @@ func (a *App) registerElecCommands(c *Commands) {
 		}})
 	c.add(&Command{ID: "electronics.wire", Label: "Electronics: wire a part (part.role=pin)", Group: "Assemble",
 		Run: func(arg string) { a.elecCommand(arg, "wire") }})
-	c.add(&Command{ID: "electronics.sheet", Label: "Electronics: the wiring sheet", Group: "Assemble", Icon: icWiring,
+	c.add(&Command{ID: "electronics.sheet", Label: "Electronics: the wiring sheet (arg schematic or pinout opens it in that look)", Group: "Assemble", Icon: icWiring,
 		Run: func(arg string) {
 			sh := &a.elec.sheet
+			switch arg {
+			case "schematic", "pinout":
+				sh.schematic = arg == "schematic"
+				arg = "1"
+			}
 			sh.open = arg == "1" || arg == "" && !sh.open
 			sh.fit = true
 			if sh.open && a.elecCircuit() == nil {

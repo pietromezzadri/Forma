@@ -27,7 +27,7 @@
       "create.cylinder:X=0,Y=0,Z=12,Radius=10,Height=14,Operation=Join", "wait:20",
       "create.box:X=8,Y=-2,Z=12,Width=6,Depth=4,Height=10,Operation=Join", "wait:20",
       "move:step:Box 2@6", "click", "wait:6",
-      "move:btn:feature.circular@6", "click", "wait:15",
+      "move:btn:feature.patterns@6", "click", "wait:3", "move:btn:feature.circular@6", "click", "wait:15",
       "move:prop:Count@6", "click", "wait:3", "key:ctrl+a", "type:6", "key:enter", "wait:20",
       "edit.clear", "move:w:0,10,26@6", "wait:4", "click", "wait:6",
       "move:btn:feature.chamfer@6", "click", "wait:15",

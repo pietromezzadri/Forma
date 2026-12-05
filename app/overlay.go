@@ -40,6 +40,7 @@ func (a *App) drawOverlays(dl *imgui.DrawList) {
 	}
 	a.vp.handle.update(a)
 	a.vp.handle.draw(a, dl)
+	a.drawRulers(dl)
 	// a little legend of the mouse, bottom left
 	hint := "Right drag: orbit · Middle drag: pan · Wheel: zoom · Shift+middle: orbit"
 	ts := imgui.CalcTextSize(hint)
@@ -48,7 +49,7 @@ func (a *App) drawOverlays(dl *imgui.DrawList) {
 }
 
 func (a *App) skScreen(s *sketch.Sketch, p geom.Vec2) imgui.Vec2 {
-	q, _ := a.toScreen(s.Plane.At2(p))
+	q, _ := a.toScreen(a.planeOf(s).At2(p))
 	return q
 }
 
@@ -122,8 +123,8 @@ func (a *App) drawSketchOverlay(dl *imgui.DrawList) {
 		if sm.cur.label != "" {
 			dl.AddTextVec2(vadd(p, imgui.Vec2{X: 10, Y: 6}), u32(0.55, 0.30, 0.05, 1), sm.cur.label)
 		}
-		if sm.tool == toolLine || sm.tool == toolRect || sm.tool == toolCircle {
-			if len(sm.clicks) > 0 {
+		if (sm.tool == toolLine || sm.tool == toolRect || sm.tool == toolCircle || sm.tool == toolArc) && !sm.typed.on {
+			if len(sm.clicks) > 0 && (sm.tool != toolArc || len(sm.clicks) == 1) {
 				var txt string
 				q := sm.clicks[0].p
 				if sm.tool == toolLine {
@@ -134,6 +135,8 @@ func (a *App) drawSketchOverlay(dl *imgui.DrawList) {
 					txt = fmt.Sprintf("%s × %s", fmtLen(math.Abs(sm.cur.p.X-q.X)), fmtLen(math.Abs(sm.cur.p.Y-q.Y)))
 				case toolCircle:
 					txt = "Ø" + fmtLen(2*q.Dist(sm.cur.p))
+				case toolArc:
+					txt = "R" + fmtLen(q.Dist(sm.cur.p))
 				default:
 					txt = fmtLen(q.Dist(sm.cur.p))
 				}
@@ -160,6 +163,7 @@ func (a *App) drawSketchOverlay(dl *imgui.DrawList) {
 	dl.AddTextVec2(imgui.Vec2{X: x, Y: y + 18}, u32(0.3, 0.32, 0.36, 1), toolHints[sm.tool])
 	dl.AddTextVec2(imgui.Vec2{X: x, Y: y + 36}, stCol, status)
 
+	sm.drawTyped(a, dl)
 	a.dimEditor()
 }
 

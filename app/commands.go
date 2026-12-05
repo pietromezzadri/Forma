@@ -121,6 +121,8 @@ func (a *App) registerCommands() *Commands {
 
 	c.add(&Command{ID: "feature.extrude", Label: "Extrude", Group: "Create", Shortcut: "Shift+E", Icon: 0xf062,
 		Enabled: func() bool { return len(a.selectedProfiles()) > 0 }, Run: func(arg string) { a.newSweep(doc.KExtrude, arg) }})
+	c.add(&Command{ID: "feature.cut", Label: "Cut (extrude through all, removing material)", Group: "Create", Icon: 0xf0c4,
+		Enabled: func() bool { return len(a.selectedProfiles()) > 0 }, Run: a.newCut})
 	c.add(&Command{ID: "feature.revolve", Label: "Revolve", Group: "Create", Shortcut: "Shift+R", Icon: ui.FaRotate,
 		Enabled: func() bool { return len(a.selectedProfiles()) > 0 }, Run: func(arg string) { a.newSweep(doc.KRevolve, arg) }})
 	c.add(&Command{ID: "param.add", Label: "Add parameter", Group: "Design", Icon: 0xf1ec, Run: func(arg string) {
@@ -312,9 +314,13 @@ func (a *App) registerCommands() *Commands {
 	a.registerDrawingCommands(c)
 	a.registerExchangeCommands(c)
 	a.registerSeparateCommands(c)
+	a.registerPrintCommands(c)
 	a.registerFastenerCommands(c)
 	a.registerAssemblyCommands(c)
+	a.registerMechanismCommands(c)
 	a.registerInspectCommands(c)
+	a.registerRulerCommands(c)
+	a.registerRenameCommands(c)
 	a.registerSnapCommands(c)
 	a.registerTextCommands(c)
 	a.registerOffsetCommands(c)
@@ -328,6 +334,9 @@ func (a *App) registerCommands() *Commands {
 
 // escape cancels the tool in progress, then the tool, then the selection.
 func (a *App) escape() {
+	if a.dw == nil && a.rulerEscape() {
+		return
+	}
 	if a.dw != nil && a.sk == nil {
 		a.drawingEscape()
 		return
@@ -355,6 +364,9 @@ func (a *App) shortcuts() {
 	io := imgui.CurrentIO()
 	if io.WantTextInput() || a.palette.open {
 		return
+	}
+	if a.sk != nil && a.sk.typeKeys(a) {
+		return // a size being typed while drawing
 	}
 	ctrl := io.KeyCtrl()
 	press := func(k imgui.Key) bool { return imgui.IsKeyPressedBoolV(k, false) }
@@ -391,6 +403,8 @@ func (a *App) shortcuts() {
 		run("edit.clear")
 	case press(imgui.KeyDelete) || press(imgui.KeyBackspace):
 		run("edit.delete")
+	case press(imgui.KeyF2) && a.sk == nil:
+		run("edit.rename")
 	case press(imgui.KeyF1):
 		run("help.shortcuts")
 	case press(imgui.KeyKeypad0):
@@ -405,6 +419,8 @@ func (a *App) shortcuts() {
 		run("view.ortho")
 	case !ctrl && !shift && a.sk == nil && press(imgui.KeyG):
 		run("sketch.gridsnap")
+	case !ctrl && !shift && a.sk == nil && a.dw == nil && press(imgui.KeyM):
+		run("inspect.ruler")
 	case !ctrl && press(imgui.KeyF):
 		run("view.fit")
 	}

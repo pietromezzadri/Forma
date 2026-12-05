@@ -56,7 +56,7 @@
   {"name": "e_screws", "frames": 4, "do": [
     "say:Select both rims and press Screw: a socket head screw goes into each", "wait:20",
     "move:w:15,25,15@20", "wait:8", "click", "wait:6", "hold:ctrl", "move:w:45,15,15@20", "wait:8", "click", "release:ctrl", "wait:10",
-    "move:btn:assemble.screw@20", "click", "wait:50",
+    "move:btn:assemble.fasteners@20", "click", "wait:3", "move:btn:assemble.screw@6", "click", "wait:50",
     "say:Each screw sits on its counterbore's floor (x-ray)", "edit.clear",
     "move:item:Box 1@18", "click", "view.xray:on", "wait:6", "edit.clear", "move:vp:0.95,0.9@15", "wait:60"]},
   {"name": "f_follow", "frames": 4, "do": [

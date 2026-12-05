@@ -176,7 +176,10 @@ func (a *App) defaultLayout(id imgui.ID) {
 }
 
 func (a *App) sketchProperties(s *SketchItem) {
-	imgui.SeparatorText(ui.Icon(ui.FaPen, s.Name))
+	if a.sk != nil { // in the sketch: no step heading above this
+		imgui.SeparatorText(ui.Icon(ui.FaPen, "Sketch"))
+		a.nameField(s.F)
+	}
 	sk := s.S
 	st := sk.Status
 	pts, curves := 0, 0
@@ -199,19 +202,14 @@ func (a *App) sketchProperties(s *SketchItem) {
 		}
 	}
 	a.textProperties(s)
-	imgui.SeparatorText(fmt.Sprintf("Profiles (%d)", len(s.Regions)))
-	for i, r := range s.Regions {
-		holes := ""
-		if len(r.Holes) > 0 {
-			holes = fmt.Sprintf(", %d holes", len(r.Holes))
-		}
-		imgui.BulletText(fmt.Sprintf("Profile %d: %s mm²%s", i+1, fmtLen(r.Area), holes))
+	if section(fmt.Sprintf("Profiles (%d)###profiles", len(s.Regions)), a.sk != nil) {
+		a.profileList(s)
 	}
-	if len(s.Regions) == 0 {
-		imgui.TextDisabled("Close a loop to make a profile.")
+	cons := userCons(sk)
+	if !section(fmt.Sprintf("Constraints (%d)###constraints", len(cons)), a.sk != nil) {
+		return
 	}
-	imgui.SeparatorText("Constraints")
-	for _, c := range userCons(sk) {
+	for _, c := range cons {
 		imgui.PushIDStr(fmt.Sprint(c.ID))
 		label := c.Kind.String()
 		if c.Kind.Dimensional() {
@@ -264,6 +262,8 @@ func (a *App) helpWindow() {
 			{"Ctrl+I", "Import (STEP, STL)"},
 			{"Esc", "Cancel / clear selection"},
 			{"Del", "Delete the selection"},
+			{"F2 / double-click a step", "Rename the picked step (or right-click it → Rename)"},
+			{"M", "Ruler: click two points to measure and keep the distance shown"},
 			{"", ""},
 			{"In a sketch", ""},
 			{"S L R C A P D", "Select, line, rectangle, circle, arc, point, dimension"},
@@ -291,4 +291,17 @@ func (a *App) helpWindow() {
 		}
 	}
 	imgui.End()
+}
+
+func (a *App) profileList(s *SketchItem) {
+	for i, r := range s.Regions {
+		holes := ""
+		if len(r.Holes) > 0 {
+			holes = fmt.Sprintf(", %d holes", len(r.Holes))
+		}
+		imgui.BulletText(fmt.Sprintf("Profile %d: %s mm²%s", i+1, fmtLen(r.Area), holes))
+	}
+	if len(s.Regions) == 0 {
+		imgui.TextDisabled("Close a loop to make a profile.")
+	}
 }

@@ -149,7 +149,7 @@
     ]},
     {"name": "a4_pattern", "frames": 8, "do": [
       "say:Circular pattern of the rib: 36 round the axis",
-      "move:btn:feature.circular@18", "click", "wait:15",
+      "move:btn:feature.patterns@18", "click", "wait:3", "move:btn:feature.circular@6", "click", "wait:15",
       "move:prop:Count@18", "click", "wait:3", "key:ctrl+a", "type:36", "key:enter", "wait:40",
       "edit.clear", "move:vp:0.98,0.98@10", "view.fit", "wait:20", "camto:60,-14", "wait:40"
     ]},

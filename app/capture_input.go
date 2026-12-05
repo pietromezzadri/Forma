@@ -276,7 +276,7 @@ func (c *captureRun) clicks(btn int32, n int) {
 
 var keyNames = map[string]imgui.Key{
 	"escape": imgui.KeyEscape, "enter": imgui.KeyEnter, "delete": imgui.KeyDelete, "tab": imgui.KeyTab,
-	"backspace": imgui.KeyBackspace, "up": imgui.KeyUpArrow, "down": imgui.KeyDownArrow, "f1": imgui.KeyF1,
+	"backspace": imgui.KeyBackspace, "up": imgui.KeyUpArrow, "down": imgui.KeyDownArrow, "f1": imgui.KeyF1, "f2": imgui.KeyF2,
 	"end": imgui.KeyEnd, "home": imgui.KeyHome, "left": imgui.KeyLeftArrow, "right": imgui.KeyRightArrow,
 	"num0": imgui.KeyKeypad0, "num1": imgui.KeyKeypad1, "num3": imgui.KeyKeypad3, "num5": imgui.KeyKeypad5, "num7": imgui.KeyKeypad7,
 }

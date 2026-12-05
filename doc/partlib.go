@@ -2,6 +2,7 @@ package doc
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,7 +138,9 @@ func PartModelIDs() []string {
 	return ids
 }
 
-func num(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
+// num writes x for an input, to a billionth (sums like 18 + 0.2 + 1.6 + …
+// would otherwise show as 45.199999999999996)
+func num(x float64) string { return strconv.FormatFloat(math.Round(x*1e9)/1e9, 'f', -1, 64) }
 
 // PartDesign builds a part model's design.
 func PartDesign(id string) (*Document, error) {

@@ -1,0 +1,18 @@
+{
+  "width": 1400, "height": 820, "out": "out/timeline",
+  "shots": [
+    {"name": "a_start", "frames": 4, "do": [
+      "file.open:captures/data/hinged_box.forma", "wait:20", "view.fit", "wait:6",
+      "move:step:Base@4", "wait:4"
+    ]},
+    {"name": "b_wheeled", "frames": 4, "do": [
+      "wheel:-12@12", "wait:6"
+    ]},
+    {"name": "c_back", "frames": 4, "do": [
+      "wheel:6@8", "wait:6"
+    ]},
+    {"name": "d_picked_far", "frames": 4, "do": [
+      "wheel:20@10", "wait:4", "move:item:Cards@4", "click", "wait:8"
+    ]}
+  ]
+}

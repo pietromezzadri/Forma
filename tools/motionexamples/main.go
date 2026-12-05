@@ -1,6 +1,5 @@
 // Command motionexamples writes the motion-study examples (M17) to
-// captures/data: the spring-loaded deck box and the car driven by the
-// motor test sketch.
+// captures/data: the deck boxes (spring-loaded, gear-lift, hinged) and the cars.
 //
 //	go run ./tools/motionexamples
 package main
@@ -18,8 +17,13 @@ func main() {
 		log.Fatal(err)
 	}
 	for name, d := range map[string]*doc.Document{
-		"captures/data/deck_box.forma":   doc.MotionDeckBox(),
-		"captures/data/motion_car.forma": doc.MotionCar(string(hex)),
+		"captures/data/deck_box.forma":      doc.MotionDeckBox(),
+		"captures/data/gear_lift_box.forma": doc.MotionGearLiftBox(),
+		"captures/data/hinged_box.forma":    doc.MotionHingedMagnetBox(),
+		"captures/data/motion_car.forma":    doc.MotionCar(string(hex)),
+		"captures/data/key_car.forma":       doc.MotionKeyCar(false),
+		"captures/data/steer_car.forma":     doc.MotionKeyCar(true),
+		"captures/data/robot_car.forma":     doc.MotionRobotCar(),
 	} {
 		for _, f := range d.Features {
 			if f.Err != "" {
