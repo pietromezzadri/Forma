@@ -22,7 +22,7 @@ import (
 // -dev, in a build from source. Release builds set it from the tag
 // (tools/release/build.ps1 and build.sh: -ldflags "-X forma/app.Version=…");
 // after a release this moves on to the next one's -dev.
-var Version = "0.7.0-dev"
+var Version = "0.8.0-dev"
 
 // started is when the program began (package init, before main): the
 // fourth frame, the first with the docked panels laid out, logs how long it
