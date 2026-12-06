@@ -271,7 +271,8 @@ as PDF, SVG or DXF.</td>
   - STEP output is checked against OpenCASCADE in the tests.
 - **App.** A ribbon toolbar that fits any window (names, then icons only,
   then scrolling as it narrows; the rarer tools in dropdowns: patterns,
-  fasteners, mechanisms, and copy, clash, explode and BOM), a Properties
+  fasteners, mechanisms, copy / clash / explode / BOM, and Ortho and
+  X-ray under Display), a Properties
   panel in sections that fold (a body's X-ray, printing, colour and
   topology under More), a Ctrl+K command palette, native file dialogs,
   autosave, a question before closing, New or Open loses unsaved changes, and exact

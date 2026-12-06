@@ -73,7 +73,7 @@ func (r *ribbon) tile(id, icon, name, tip string, enabled, lit bool) bool {
 	case r.compact:
 		w = r.f + 13
 	case r.tight:
-		w = max(imgui.CalcTextSize(name).X+8, r.f+14)
+		w = max(imgui.CalcTextSize(name).X+4, r.f+14)
 	}
 	imgui.BeginDisabledV(!enabled)
 	clicked := imgui.InvisibleButton("##rb"+id, imgui.Vec2{X: w, Y: r.btnH()})
@@ -336,8 +336,9 @@ func (a *App) partRibbon(r *ribbon) {
 	r.group()
 	r.cmd("view.fit", ui.FaExpand, "Fit", false)
 	r.cmd("view.iso", ui.FaHouse, "Home", false)
-	r.cmd("view.ortho", 0xf546, "Ortho", a.cam.Ortho)
-	r.cmd("view.xray", icXRay, "X-ray", a.xrayLit())
+	r.menuOn("view.display", icXRay, "Display", "Orthographic view, X-ray", [][2]string{
+		{"view.ortho", "Orthographic"}, {"view.xray", "X-ray the selected parts"},
+	}, map[string]bool{"view.ortho": a.cam.Ortho, "view.xray": a.xrayLit()})
 	r.cmd("palette", ui.FaSearch, "Search", false)
 	r.end("View")
 }

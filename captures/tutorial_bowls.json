@@ -66,7 +66,7 @@
       "move:sk:-7,62@12", "click", "move:sk:-7,69@10", "click", "move:sk:-7,55@14", "click", "wait:10",
       "move:btn:sketch.finish@18", "click", "wait:10", "view.right", "wait:25", "view.fit", "wait:20",
       "say:X-ray the top so the slot can be picked through it",
-      "move:w:61.2,0,72@18", "wait:5", "click", "wait:4", "move:btn:view.xray@18", "click", "wait:15",
+      "move:w:61.2,0,72@18", "wait:5", "click", "wait:4", "move:btn:view.display@18", "click", "wait:3", "move:btn:view.xray@10", "click", "wait:15",
       "move:w:0,0,62@18", "wait:6", "click", "wait:4",
       "say:Extrude it both ways as a cut: through both walls",
       "move:btn:feature.extrude@18", "click", "wait:10",
