@@ -273,6 +273,90 @@ func (f *bface) inside(q geom.Vec2) bool {
 	return in
 }
 
+// offEdges splits an open polyline where it runs along the face's boundary
+// in line with a straight edge already there (only rounding apart: a second
+// slot's side in line with the first's, met end on): those stretches are
+// the edges, not cuts. Nil if there are none.
+func (f *bface) offEdges(pts []geom.Vec3) [][]geom.Vec3 {
+	tol := f.lineTol()
+	type span struct{ s0, s1 float64 }
+	a, _ := f.place(f.uvRaw(pts[0]))
+	var runs [][]geom.Vec3
+	run := []geom.Vec3{pts[0]}
+	found := false
+	for i := 1; i < len(pts); i++ {
+		b := f.wrapNear(f.uvRaw(pts[i]), a)
+		d := b.Sub(a)
+		dl := d.Len()
+		var sp []span
+		for _, sg := range f.segs {
+			if dl <= tol || sg.e == nil || isSeam(sg.e) {
+				continue
+			}
+			if _, ok := sg.e.Curve.(geom.Line); !ok {
+				continue
+			}
+			if math.Abs(d.Cross(sg.a.Sub(a)))/dl > tol || math.Abs(d.Cross(sg.b.Sub(a)))/dl > tol {
+				continue
+			}
+			s0, s1 := sg.a.Sub(a).Dot(d)/(dl*dl), sg.b.Sub(a).Dot(d)/(dl*dl)
+			if s0 > s1 {
+				s0, s1 = s1, s0
+			}
+			if s0*dl <= tol {
+				s0 = 0
+			}
+			if (1-s1)*dl <= tol {
+				s1 = 1
+			}
+			if s0, s1 = math.Max(s0, 0), math.Min(s1, 1); (s1-s0)*dl > 100*tol {
+				sp = append(sp, span{s0, s1})
+			}
+		}
+		sort.Slice(sp, func(i, j int) bool { return sp[i].s0 < sp[j].s0 })
+		var merged []span
+		for _, x := range sp {
+			if m := len(merged) - 1; m >= 0 && (x.s0-merged[m].s1)*dl <= tol {
+				merged[m].s1 = math.Max(merged[m].s1, x.s1)
+				continue
+			}
+			merged = append(merged, x)
+		}
+		for _, x := range merged {
+			found = true
+			if x.s0 > 0 && run != nil {
+				run = append(run, pts[i-1].Lerp(pts[i], x.s0))
+			}
+			if len(run) >= 2 {
+				runs = append(runs, run)
+			}
+			run = nil
+			if x.s1 < 1 {
+				run = []geom.Vec3{pts[i-1].Lerp(pts[i], x.s1)}
+			}
+		}
+		if run == nil {
+			run = []geom.Vec3{pts[i]}
+		} else {
+			run = append(run, pts[i])
+		}
+		a = b
+	}
+	if len(run) >= 2 {
+		runs = append(runs, run)
+	}
+	if !found {
+		return nil
+	}
+	return runs
+}
+
+// lineTol is how near the face's boundary, in its parameters, a point lies
+// on it: rounding only.
+func (f *bface) lineTol() float64 {
+	return 1e-9 * math.Max(f.hi.X-f.lo.X+f.hi.Y-f.lo.Y, 1e-9)
+}
+
 // shifts tries a point's periodic copies; the first inside, else the nearest
 // to the face's middle.
 func (f *bface) place(q geom.Vec2) (geom.Vec2, bool) {
@@ -697,7 +781,30 @@ type bpiece struct {
 // cross F's boundary at exact points on its edges. A crossing is refined onto
 // other (the surface the polyline also lies on) or, for an imprinted edge
 // (along), onto that edge.
+//
+// An open intersection curve running along one of F's straight edges, in
+// line with it (a second slot's side in line with the first's), is clipped
+// as the runs either side of that stretch: the stretch is the edge, and
+// taken as part of the curve it would make the curve seem to cross the
+// boundary where it leaves the edge for the face, and so take the face's
+// inside for its outside from there on.
 func (c *bctx) clip(F *bface, pts []geom.Vec3, closed bool, other geom.Surface, along *Edge) []bpiece {
+	if closed || along != nil || len(pts) < 2 {
+		return c.clipRun(F, pts, closed, other, along)
+	}
+	runs := F.offEdges(pts)
+	if runs == nil {
+		return c.clipRun(F, pts, closed, other, along)
+	}
+	var out []bpiece
+	for _, r := range runs {
+		out = append(out, c.clipRun(F, r, false, other, nil)...)
+	}
+	return out
+}
+
+// clipRun is clip for a curve not split along the boundary.
+func (c *bctx) clipRun(F *bface, pts []geom.Vec3, closed bool, other geom.Surface, along *Edge) []bpiece {
 	n := len(pts)
 	if closed && n > 3 && pts[0].Dist(pts[n-1]) < c.weldExact && c.onBoundary(F, pts[0]) {
 		// a closed curve starting on the face's boundary (perhaps running
