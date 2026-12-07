@@ -16,6 +16,7 @@ import (
 	imgui "github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.1-core/gl"
 
+	"forma/brep"
 	"forma/geom"
 	"forma/sketch"
 )
@@ -180,6 +181,14 @@ func (c *captureRun) do(act string) {
 			}
 		}
 		log.Printf("capture: hover %s, %d selected", a.describe(a.hover), len(a.sel))
+		for _, r := range a.doc.D.Bodies {
+			log.Printf("capture:   body %s (key %d) volume %.1f", r.Name, r.Key, brep.Mass(r.Body, 2e-4).Volume)
+		}
+		for _, f := range a.doc.D.Features {
+			if f.Err != "" || len(f.With) > 0 {
+				log.Printf("capture:   step %s: with %v, err %q", f.Name, f.With, f.Err)
+			}
+		}
 		return
 	case "inputs":
 		// the selected feature's inputs

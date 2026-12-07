@@ -88,7 +88,9 @@ as PDF, SVG or DXF.</td>
   (text raised, engraved or inlaid, and wrapped round a cylinder or cone),
   mirror, linear and circular patterns, and moving bodies with a gizmo.
   - Every feature can make a new body, or join, cut or intersect with the
-    bodies it touches.
+    bodies it touches; with other parts selected when it is made, or when
+    its Operation is set, only with those (Properties: "With", All to go
+    back to every body it touches).
   - Cut extrudes the selected profiles through every body there is, from
     a sketch on a face into the body, from a plane both ways; any extrude
     can go a Distance or Through all (which follows the part as it grows).

@@ -153,6 +153,10 @@ new ones as features land.
 - **C2 One target:** the tools all go into one body, in the order picked;
   no "each with each" or splitting a body by another into pieces kept
   apart. It is as robust as the booleans (K-limits).
+- **C3 With by key:** a step limited to some bodies (its "With") keeps
+  them as body keys too, as C1; one that is gone is left out, and with none
+  left a Join makes a body of its own and a Cut or Intersect says it
+  touches no body.
 
 ## Split (`ops/split.go`, `doc/modify.go`)
 

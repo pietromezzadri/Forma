@@ -1,0 +1,30 @@
+{
+  "width": 1600, "height": 900, "out": "out/join_only",
+  "shots": [
+    {"name": "a_combine_two_of_three", "frames": 8, "do": [
+      "create.box:X=0,Y=0,Width=20,Depth=20,Height=10", "create.box:X=20,Y=0,Width=20,Depth=20,Height=10", "create.box:X=40,Y=0,Width=20,Depth=20,Height=10", "edit.clear",
+      "view.iso:now", "view.fit", "wait:20",
+      "move:item:Box 1@6", "click", "hold:ctrl", "move:item:Box 2@6", "click", "release:ctrl", "wait:4",
+      "feature.combine:Operation=Join", "wait:25", "log"
+    ]},
+    {"name": "b_join_op_with_one", "frames": 8, "do": [
+      "file.new",
+      "create.box:X=0,Y=0,Width=20,Depth=20,Height=10", "create.box:X=20,Y=0,Width=20,Depth=20,Height=10",
+      "create.box:X=10,Y=5,Z=5,Width=20,Depth=10,Height=10", "edit.clear",
+      "view.iso:now", "view.fit", "wait:20",
+      "move:item:Box 3@6", "click", "hold:ctrl", "move:item:Box 1@6", "click", "release:ctrl", "wait:4",
+      "feature.op:Join", "wait:25", "log"
+    ]},
+    {"name": "c_props", "frames": 8, "do": [
+      "edit.clear", "move:step:Box 3@4", "click", "wait:8", "move:vp:0.98,0.98@2", "wait:4"
+    ]},
+    {"name": "d_cut_op_with_one", "frames": 8, "do": [
+      "file.new",
+      "create.box:X=0,Y=0,Width=20,Depth=20,Height=10", "create.box:X=20,Y=0,Width=20,Depth=20,Height=10",
+      "create.box:X=10,Y=5,Z=5,Width=20,Depth=10,Height=10", "edit.clear",
+      "view.iso:now", "view.fit", "wait:20",
+      "move:item:Box 3@6", "click", "hold:ctrl", "move:item:Box 2@6", "click", "release:ctrl", "wait:4",
+      "feature.op:Cut", "wait:25", "log"
+    ]}
+  ]
+}

@@ -486,7 +486,7 @@ func (d *Document) modify(f *Feature, state []*BodyRef) ([]*BodyRef, error) {
 				}
 			}
 			var err error
-			if out, err = d.applyCopies(opOf(src), copies, out, makeRef); err != nil {
+			if out, err = d.applyCopies(opOf(src), src.With, copies, out, makeRef); err != nil {
 				return nil, err
 			}
 		}
@@ -964,7 +964,7 @@ func (d *Document) scaleRef(out []*BodyRef, i int, f *Feature) error {
 // with op. Copies standing apart from each other that each touch a body go
 // in together, a single boolean for a group (a ring of fins in two or three
 // instead of one each); a group that fails goes in again in halves.
-func (d *Document) applyCopies(op string, copies [][]*brep.Body, out []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
+func (d *Document) applyCopies(op string, with []int, copies [][]*brep.Body, out []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
 	var tools []*brep.Body
 	for _, c := range copies {
 		tools = append(tools, c...)
@@ -972,7 +972,7 @@ func (d *Document) applyCopies(op string, copies [][]*brep.Body, out []*BodyRef,
 	one := func(ts []*brep.Body, out []*BodyRef) ([]*BodyRef, error) {
 		for _, t := range ts {
 			var err error
-			if out, err = d.applyOp(op, []*brep.Body{t}, out, fresh); err != nil {
+			if out, err = d.applyOp(op, with, []*brep.Body{t}, out, fresh); err != nil {
 				return nil, err
 			}
 		}
@@ -983,7 +983,7 @@ func (d *Document) applyCopies(op string, copies [][]*brep.Body, out []*BodyRef,
 	}
 	touches := func(t *brep.Body) bool {
 		for _, r := range out {
-			if overlaps(t.Bounds(), r.Body.Bounds()) {
+			if eligible(with, r) && overlaps(t.Bounds(), r.Body.Bounds()) {
 				return true
 			}
 		}
@@ -1026,7 +1026,7 @@ next:
 			return one(g, out)
 		}
 		if all, err := brep.Gather(g[0].Name, g...); err == nil {
-			if res, err := d.applyOpWith(brep.BooleanOnce, op, []*brep.Body{all}, out, fresh); err == nil {
+			if res, err := d.applyOpWith(brep.BooleanOnce, op, with, []*brep.Body{all}, out, fresh); err == nil {
 				return res, nil
 			}
 		}

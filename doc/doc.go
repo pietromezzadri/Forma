@@ -127,6 +127,7 @@ type Feature struct {
 	Profiles []ProfileRef      `json:"profiles,omitempty"`
 	Axis     *AxisRef          `json:"axis,omitempty"`
 	Targets  []int             `json:"targets,omitempty"` // bodies (keys) a move, mirror, pattern or shell works on
+	With     []int             `json:"with,omitempty"`    // the only bodies (keys) its Join, Cut or Intersect works on (none: every body it touches)
 	Sources  []int             `json:"sources,omitempty"` // features a pattern or mirror repeats
 	Edges    []EdgeRef         `json:"edges,omitempty"`   // a fillet's or chamfer's edges
 	Faces    []FaceRef         `json:"faces,omitempty"`   // a shell's open faces

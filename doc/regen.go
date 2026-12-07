@@ -145,7 +145,7 @@ func (d *Document) apply(f *Feature, state []*BodyRef) []*BodyRef {
 		return out
 	}
 	k := 0
-	r, err := d.applyOp(opOf(f), f.Bodies, state, func(b *brep.Body) *BodyRef {
+	r, err := d.applyOp(opOf(f), f.With, f.Bodies, state, func(b *brep.Body) *BodyRef {
 		ref := &BodyRef{Key: BodyKey(f.ID, k), Name: f.BodyName(k), Body: b, Owner: f.ID, Gen: d.nextGen()}
 		k++
 		return ref
@@ -159,19 +159,35 @@ func (d *Document) apply(f *Feature, state []*BodyRef) []*BodyRef {
 
 // applyOp puts tool bodies into the bodies there are: as new bodies (made
 // by fresh), or joined to, cut from or intersected with the bodies they
-// touch.
-func (d *Document) applyOp(op string, tools []*brep.Body, state []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
-	return d.applyOpWith(brep.Boolean, op, tools, state, fresh)
+// touch — only the bodies keyed in with, when it lists any.
+func (d *Document) applyOp(op string, with []int, tools []*brep.Body, state []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
+	return d.applyOpWith(brep.Boolean, op, with, tools, state, fresh)
+}
+
+// eligible: the body r may take part in a Join, Cut or Intersect limited to
+// the bodies keyed in with (none: every body).
+func eligible(with []int, r *BodyRef) bool {
+	if len(with) == 0 {
+		return true
+	}
+	for _, k := range with {
+		if k == r.Key {
+			return true
+		}
+	}
+	return false
 }
 
 // applyOpWith is applyOp doing its booleans with boolean.
-func (d *Document) applyOpWith(boolean func(a, b *brep.Body, op brep.BoolOp) (*brep.Body, error), op string, tools []*brep.Body, state []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
+func (d *Document) applyOpWith(boolean func(a, b *brep.Body, op brep.BoolOp) (*brep.Body, error), op string, with []int, tools []*brep.Body, state []*BodyRef, fresh func(*brep.Body) *BodyRef) ([]*BodyRef, error) {
 	out := append([]*BodyRef(nil), state...)
+	// the bodies whose boxes meet the tool's (the booleans then tell
+	// whether the solids really do)
 	touching := func(tool *brep.Body) []int {
 		tb := tool.Bounds()
 		var hit []int
 		for i, r := range out {
-			if overlaps(tb, r.Body.Bounds()) {
+			if eligible(with, r) && overlaps(tb, r.Body.Bounds()) {
 				hit = append(hit, i)
 			}
 		}
@@ -190,16 +206,25 @@ func (d *Document) applyOpWith(boolean func(a, b *brep.Body, op brep.BoolOp) (*b
 				continue
 			}
 			acc := tool
+			var joined []int
 			for _, i := range hit {
 				r, err := boolean(out[i].Body, acc, brep.Union)
 				if err != nil {
 					return nil, err
 				}
+				if len(r.Shells) >= len(out[i].Body.Shells)+len(acc.Shells) {
+					continue // only the boxes meet: the solids stand apart
+				}
 				acc = r
+				joined = append(joined, i)
 			}
-			first := hit[0]
+			if len(joined) == 0 {
+				out = append(out, fresh(tool))
+				continue
+			}
+			first := joined[0]
 			out[first] = changed(out[first], acc)
-			out = removeAt(out, hit[1:])
+			out = removeAt(out, joined[1:])
 		}
 	case "Cut", "Intersect":
 		bop := brep.Subtract
@@ -211,12 +236,16 @@ func (d *Document) applyOpWith(boolean func(a, b *brep.Body, op brep.BoolOp) (*b
 			hit := touching(tool)
 			var gone []int
 			for _, i := range hit {
-				any = true
 				r, err := boolean(out[i].Body, tool, bop)
 				if err == brep.ErrEmpty {
+					if bop == brep.Intersect {
+						continue // they don't overlap: left as it is
+					}
+					any = true
 					gone = append(gone, i)
 					continue
 				}
+				any = true
 				if err != nil {
 					return nil, err
 				}

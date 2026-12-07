@@ -152,6 +152,9 @@ func (a *App) registerCommands() *Commands {
 			for _, o := range doc.Operations {
 				if strings.EqualFold(o, arg) {
 					f.Inputs["Operation"] = o
+					if bs := a.otherSelectedBodies(f); o != "New body" && len(bs) > 0 {
+						f.With = bs
+					}
 					if o == "Cut" && f.Kind == doc.KExtrude {
 						f.Inputs["Flip"] = "1"
 					}

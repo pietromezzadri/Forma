@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	imgui "github.com/AllenDang/cimgui-go/imgui"
 
@@ -759,6 +760,12 @@ func (a *App) opCombo(f *doc.Feature) {
 	}
 	if m, ok := a.combo("Operation", cur, doc.Operations, nil); ok {
 		f.Inputs["Operation"] = m
+		// other parts selected: the join, cut or intersect is theirs only
+		if m != "New body" {
+			if bs := a.otherSelectedBodies(f); len(bs) > 0 {
+				f.With = bs
+			}
+		}
 		// an extrude on a face cuts into the body, joins out of it
 		if f.Kind == doc.KExtrude && len(f.Profiles) > 0 && f.Inputs["Direction"] != "Symmetric" {
 			if sk := a.doc.D.Feature(f.Profiles[0].Sketch); sk != nil && sk.Plane != nil && sk.Plane.Feature != 0 {
@@ -768,6 +775,56 @@ func (a *App) opCombo(f *doc.Feature) {
 		a.doc.Commit()
 	}
 	a.markItemLeft("prop:Operation")
+	if op := f.Inputs["Operation"]; op != "" && op != "New body" {
+		a.withBodies(f)
+	}
+}
+
+// otherSelectedBodies are the selected bodies that aren't f's own.
+func (a *App) otherSelectedBodies(f *doc.Feature) []int {
+	var out []int
+	for _, k := range a.selectedBodies() {
+		if k/doc.KeysPerFeature != f.ID {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// withBodies shows which bodies f's Join, Cut or Intersect works on (all it
+// touches, or the ones picked) and lets them be changed.
+func (a *App) withBodies(f *doc.Feature) {
+	if len(f.With) == 0 {
+		imgui.TextDisabled("With: every body it touches")
+	} else {
+		var names []string
+		for _, k := range f.With {
+			if b := a.doc.Body(k); b != nil {
+				names = append(names, b.Name)
+			} else if g := a.doc.D.Feature(k / doc.KeysPerFeature); g != nil {
+				names = append(names, g.Name) // joined into this step's body
+			} else {
+				names = append(names, "?")
+			}
+		}
+		imgui.TextWrapped("With: " + strings.Join(names, ", "))
+		imgui.SameLine()
+		if imgui.SmallButton("All##with") {
+			f.With = nil
+			a.doc.Commit()
+		}
+		a.markItem("btn:with.all")
+		imgui.SetItemTooltip("Work on every body it touches, not only these")
+	}
+	if bs := a.otherSelectedBodies(f); len(bs) > 0 {
+		if imgui.SmallButton(fmt.Sprintf("Only the %d selected##with", len(bs))) {
+			f.With = bs
+			a.sel = a.sel[:0]
+			a.doc.Commit()
+		}
+		a.markItem("btn:with.selected")
+		imgui.SetItemTooltip("Join, cut or intersect with the selected bodies only, leaving the others it touches alone")
+	}
 }
 
 // setBodyColor gives one body its colour ("": back to the default: the

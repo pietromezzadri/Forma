@@ -150,6 +150,10 @@ func (a *App) newSweep(kind, arg string) {
 			f.Inputs[strings.TrimSpace(name)] = strings.TrimSpace(val)
 		}
 	}
+	// bodies selected with the profiles: the join or cut is theirs only
+	if op := f.Inputs["Operation"]; op != "" && op != "New body" {
+		f.With = a.selectedBodies()
+	}
 	// the sketch is used now: hide it, as Fusion does
 	if sk := a.doc.D.Feature(profiles[0].Sketch); sk != nil {
 		sk.Hidden = true
