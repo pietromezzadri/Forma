@@ -106,7 +106,14 @@ PLIST
 	ditto "$app" "$dmg/Forma.app"
 	ln -s /Applications "$dmg/Applications"
 	cp LICENSE "$dmg/"
-	hdiutil create -quiet -volname "Forma $version" -srcfolder "$dmg" -fs HFS+ -format UDZO -ov "$stage.dmg"
+	# hdiutil fails now and then on CI Macs ("Resource busy"): a few tries
+	for try in 1 2 3 4; do
+		if hdiutil create -volname "Forma $version" -srcfolder "$dmg" -fs HFS+ -format UDZO -ov "$stage.dmg"; then
+			break
+		fi
+		[ "$try" = 4 ] && { echo "hdiutil create failed" >&2; exit 1; }
+		sleep 5
+	done
 	rm -rf "$dmg" "$stage"
 	out="$name.zip $name.dmg"
 	(cd dist && shasum -a 256 $out > SHA256SUMS-macos.txt)
