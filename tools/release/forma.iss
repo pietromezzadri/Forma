@@ -91,5 +91,13 @@ Root: HKA; Subkey: "Software\Classes\Applications\forma.exe\SupportedTypes"; Val
 Filename: "{app}\forma.exe"; Description: "{cm:LaunchProgram,Forma}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; what updates added or left (replaced files, a staging folder after a crash)
-Type: filesandordirs; Name: "{app}"
+; What updates left: replaced files, a staging folder after a crash. Only
+; those, by name, never the whole folder: it may be one with files of the
+; user's own in it, or designs saved beside the program.
+Type: files; Name: "{app}\*.forma-old"
+Type: files; Name: "{app}\assets\*.forma-old"
+Type: files; Name: "{app}\assets\fonts\*.forma-old"
+Type: filesandordirs; Name: "{app}\.forma-update-*"
+Type: dirifempty; Name: "{app}\assets\fonts"
+Type: dirifempty; Name: "{app}\assets"
+Type: dirifempty; Name: "{app}"

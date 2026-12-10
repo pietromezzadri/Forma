@@ -24,8 +24,24 @@ refresh() {
 	command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$icons" || true
 }
 
+# remove_program takes Forma's own files out of its folder, and the folder
+# too once empty: never the whole of it, which may hold designs saved there
+# or, with FORMA_HOME, other files.
+remove_program() {
+	for f in forma install.sh LICENSE README.md \
+		icons/forma_48.png icons/forma_128.png icons/forma_256.png \
+		assets/fonts/CREDITS.txt assets/fonts/Inter-Medium.ttf assets/fonts/fa-solid-900.ttf; do
+		rm -f "$home/$f" "$home/$f".*forma-old # and what updates replaced
+	done
+	rm -rf "$home"/.forma-update-*
+	for d in "$home/assets/fonts" "$home/assets" "$home/icons" "$home"; do
+		rmdir "$d" 2>/dev/null || true
+	done
+	[ ! -d "$home" ] || echo "Left what isn't Forma's own in $home."
+}
+
 if [ "${1:-}" = "--uninstall" ]; then
-	rm -rf "$home"
+	remove_program
 	rm -f "$bin/forma" "$apps/forma.desktop" "$mime/forma.xml"
 	for s in 48 128 256; do rm -f "$icons/${s}x${s}/apps/forma.png"; done
 	refresh
@@ -36,6 +52,11 @@ fi
 [ -x "$here/forma" ] || { echo "install.sh: run it from the unpacked Forma folder" >&2; exit 1; }
 
 if [ "$here" != "$home" ]; then
+	# a folder somebody picked: never over their files
+	if [ -n "${FORMA_HOME:-}" ] && [ -d "$home" ] && [ ! -e "$home/forma" ] && [ -n "$(ls -A "$home")" ]; then
+		echo "install.sh: $home has other files in it; set FORMA_HOME to a folder just for Forma" >&2
+		exit 1
+	fi
 	mkdir -p "$home"
 	# over what is there: installing a newer release updates it
 	cp -R "$here/." "$home/"
