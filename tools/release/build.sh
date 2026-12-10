@@ -6,12 +6,16 @@
 #
 # Linux: dist/forma-<version>-linux-x64.tar.gz — the forma binary (it needs
 # the system's OpenGL and X11 libraries, and zenity or kdialog for the file
-# dialogs) with its fonts, the licence and the README.
+# dialogs) with its fonts, icons, the licence, the README and install.sh
+# (installs it for the user: ~/.local/share/forma, a menu entry, .forma
+# files opening in it).
 #
 # macOS: dist/forma-<version>-macos-universal.zip — Forma.app, one binary
 # for Apple silicon and Intel (built for each and joined by lipo), with its
 # fonts and icon, signed ad hoc (not notarised: the first time, right-click
-# it and choose Open), the licence and the README beside it.
+# it and choose Open), the licence and the README beside it — and
+# dist/forma-<version>-macos-universal.dmg, the same app in a disk image to
+# drag into Applications. (The updater takes the zip.)
 #
 # Each writes dist/SHA256SUMS-<os>.txt. The release workflow
 # (.github/workflows/release.yml) runs it on every v* tag.
@@ -35,6 +39,10 @@ Linux)
 	go build -trimpath -tags x11 -ldflags "$ld" -o "$stage/forma" .
 	cp -R assets/fonts "$stage/assets/"
 	cp LICENSE README.md "$stage/"
+	cp tools/release/install.sh "$stage/install.sh"
+	chmod 755 "$stage/install.sh"
+	mkdir -p "$stage/icons"
+	cp app/icons/forma_48.png app/icons/forma_128.png app/icons/forma_256.png "$stage/icons/"
 	echo "libraries: $(ldd "$stage/forma" | awk '{print $1}' | tr '\n' ' ')"
 	tar -C dist -czf "$stage.tar.gz" "$name"
 	rm -rf "$stage"
@@ -91,9 +99,17 @@ PLIST
 	codesign --force --deep --sign - "$app"
 	cp LICENSE README.md "$stage/"
 	ditto -c -k --keepParent "$stage" "$stage.zip"
-	rm -rf "$stage"
-	out="$name.zip"
-	(cd dist && shasum -a 256 "$out" > SHA256SUMS-macos.txt)
+	# the disk image: the app beside a link to Applications, to drag it onto
+	dmg="dist/dmg-$version"
+	rm -rf "$dmg" "$stage.dmg"
+	mkdir -p "$dmg"
+	ditto "$app" "$dmg/Forma.app"
+	ln -s /Applications "$dmg/Applications"
+	cp LICENSE "$dmg/"
+	hdiutil create -quiet -volname "Forma $version" -srcfolder "$dmg" -fs HFS+ -format UDZO -ov "$stage.dmg"
+	rm -rf "$dmg" "$stage"
+	out="$name.zip $name.dmg"
+	(cd dist && shasum -a 256 $out > SHA256SUMS-macos.txt)
 	;;
 *)
 	echo "build.sh builds on Linux or macOS; Windows has build.ps1" >&2
@@ -101,4 +117,4 @@ PLIST
 	;;
 esac
 
-echo "dist/$out  $(du -h "dist/$out" | cut -f1)"
+for f in $out; do echo "dist/$f  $(du -h "dist/$f" | cut -f1)"; done

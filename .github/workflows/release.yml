@@ -1,7 +1,8 @@
 # A release for every v* tag: on Windows, Linux and macOS the tests, then a
 # build (tools/release/build.ps1 on Windows, tools/release/build.sh on the
-# others), and the three attached to one GitHub release with their
-# checksums. Tags with a hyphen (v0.2.0-beta.1) are marked as pre-releases.
+# others: a zip / tar.gz each, which the updater takes, and the Windows
+# installer and the macOS disk image), all attached to one GitHub release
+# with their checksums. Tags with a hyphen (v0.2.0-beta.1) are marked as pre-releases.
 #
 #   git tag -a v0.2.0 -m "Forma 0.2.0" && git push origin v0.2.0
 #
@@ -57,9 +58,14 @@ jobs:
           go vet ./...
           go test ./...
 
+      - name: Inno Setup (the installer)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
       - name: Build
         shell: pwsh
-        run: tools/release/build.ps1 -Version ($env:VERSION -replace '^v', '')
+        run: tools/release/build.ps1 -Version ($env:VERSION -replace '^v', '') -Installer
 
       - uses: actions/upload-artifact@v7
         with:
@@ -150,7 +156,9 @@ jobs:
           prerelease: ${{ steps.v.outputs.pre }}
           generate_release_notes: true
           files: |
+            dist/forma-${{ steps.v.outputs.version }}-windows-x64-setup.exe
             dist/forma-${{ steps.v.outputs.version }}-windows-x64.zip
-            dist/forma-${{ steps.v.outputs.version }}-linux-x64.tar.gz
+            dist/forma-${{ steps.v.outputs.version }}-macos-universal.dmg
             dist/forma-${{ steps.v.outputs.version }}-macos-universal.zip
+            dist/forma-${{ steps.v.outputs.version }}-linux-x64.tar.gz
             dist/SHA256SUMS.txt

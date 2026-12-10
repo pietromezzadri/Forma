@@ -404,7 +404,13 @@ func (in Installer) Install(ctx context.Context, r *Release, progress Progress) 
 	if st, err := os.Stat(filepath.Join(root, exe)); err != nil || st.IsDir() {
 		return fmt.Errorf("%s has no %s", name, exe)
 	}
-	return replaceFiles(root, target)
+	if err := replaceFiles(root, target); err != nil {
+		return err
+	}
+	if in.goos() == "windows" {
+		markInstalled(target, r.Version)
+	}
+	return nil
 }
 
 // fetch downloads a URL whole (at most max bytes), telling seen how much

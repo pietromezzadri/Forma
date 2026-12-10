@@ -304,6 +304,13 @@ new ones as features land.
   download is checked against the SHA256SUMS.txt of the same release, so
   it guards against a damaged download, not against someone able to
   change the release itself.
+- **U11 The installers** (`tools/release/forma.iss`, the macOS disk image,
+  `install.sh`) aren't signed: Windows SmartScreen warns about the setup
+  program until it has a reputation or a code-signing certificate, and
+  macOS asks for right-click → Open (no Developer ID, not notarised). The
+  Windows installer is per user only (no install for every user of the PC in
+  Program Files: Forma couldn't update itself there). The disk image has no
+  background picture. Linux has no .deb, .rpm, Flatpak or AppImage.
 - **U2 Not tried with a real mouse yet:** everything was checked by scripted
   captures; the feel of orbiting, picking, sketching and the gizmo needs a
   real session.

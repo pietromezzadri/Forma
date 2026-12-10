@@ -298,10 +298,25 @@ What doesn't work yet is listed, with IDs, in
 
 Each [release](https://github.com/pietromezzadri/Forma/releases) has builds
 for Windows (64-bit), macOS (11 or later, one app for Apple silicon and
-Intel) and Linux (x86-64, X11 or XWayland). The macOS app isn't notarised:
-the first time, right-click it and choose Open. On Linux the file dialogs
-need zenity (or kdialog) installed. After that, Forma updates itself
-(Help → Check for updates); keep it in a folder you can write to.
+Intel) and Linux (x86-64, X11 or XWayland):
+
+- **Windows:** `forma-<version>-windows-x64-setup.exe` installs Forma for
+  you, without administrator rights, in `%LOCALAPPDATA%\Programs\Forma`,
+  with a Start menu entry (a desktop one if you like), `.forma` files
+  opening in it, and an uninstaller under Settings → Apps. The zip beside it
+  is the same program to unzip and run anywhere.
+- **macOS:** open `forma-<version>-macos-universal.dmg` and drag Forma into
+  Applications. The app isn't notarised: the first time, right-click it and
+  choose Open.
+- **Linux:** unpack `forma-<version>-linux-x64.tar.gz` and run `./install.sh`
+  (into `~/.local/share/forma`, with a menu entry and `.forma` files opening
+  in it; `./install.sh --uninstall` takes it away), or just `./forma`. The
+  file dialogs need zenity (or kdialog) installed.
+
+Neither installer is signed yet, so Windows SmartScreen may warn the first
+time (More info → Run anyway). After that, Forma updates itself (Help → Check
+for updates); a copy unzipped by hand should be in a folder you can write
+to.
 
 ## Building
 
