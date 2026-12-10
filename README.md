@@ -280,6 +280,12 @@ as PDF, SVG or DXF.</td>
   autosave, a question before closing, New or Open loses unsaved changes, and exact
   picking from an ID buffer. Any body can be shown
   in X-ray: see-through, its edges dashed on top, and picked through.
+- **Updates.** Forma looks for a new release when it starts (at most once
+  a day; it can be turned off) and says so in the status bar. Help → Check
+  for updates shows what's new, then downloads the release for your
+  system from GitHub, checks it against the release's SHA-256 sums, puts
+  it in place of the one installed and restarts into it, with your design
+  open again.
 - **Dragging.** Arrows to resize features, a Resize · Move · Turn · Scale
   bar, and snapping to a set increment with Ctrl for free movement and
   Shift for fine control.
@@ -294,7 +300,8 @@ Each [release](https://github.com/pietromezzadri/Forma/releases) has builds
 for Windows (64-bit), macOS (11 or later, one app for Apple silicon and
 Intel) and Linux (x86-64, X11 or XWayland). The macOS app isn't notarised:
 the first time, right-click it and choose Open. On Linux the file dialogs
-need zenity (or kdialog) installed.
+need zenity (or kdialog) installed. After that, Forma updates itself
+(Help → Check for updates); keep it in a folder you can write to.
 
 ## Building
 

@@ -104,6 +104,8 @@ func (a *App) mainMenu() {
 	if imgui.BeginMenu("Help") {
 		a.menuItem("palette")
 		a.menuItem("help.shortcuts")
+		imgui.Separator()
+		a.menuItem("help.update")
 		imgui.EndMenu()
 	}
 	imgui.EndMainMenuBar()
@@ -133,7 +135,8 @@ func (a *App) statusBar() {
 		w := imgui.CalcTextSize(right).X
 		snap := a.snapLabel()
 		sw := imgui.CalcTextSize(snap).X + 16
-		imgui.SetCursorPosX(imgui.WindowWidth() - w - sw - 24)
+		imgui.SetCursorPosX(imgui.WindowWidth() - w - sw - 24 - a.updateButtonWidth())
+		a.updateButton()
 		imgui.PushStyleVarVec2(imgui.StyleVarFramePadding, imgui.Vec2{X: 8, Y: 0})
 		if imgui.SmallButton(snap + "##snapbtn") {
 			imgui.OpenPopupStr("##snap")

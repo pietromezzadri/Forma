@@ -311,6 +311,8 @@ func (a *App) registerCommands() *Commands {
 	c.add(&Command{ID: "edit.clear", Label: "Clear selection", Group: "Edit", Shortcut: "Esc", Run: func(string) { a.escape() }})
 	c.add(&Command{ID: "help.shortcuts", Label: "Keyboard shortcuts", Group: "Help", Shortcut: "F1", Icon: ui.FaKeyboard,
 		Run: func(string) { a.showHelp = !a.showHelp }})
+	c.add(&Command{ID: "help.update", Label: "Check for updates…", Group: "Help", Icon: ui.FaDownload,
+		Run: func(string) { a.checkForUpdate(true) }})
 	c.add(&Command{ID: "palette", Label: "Command palette", Group: "Help", Shortcut: "Ctrl+K", Icon: ui.FaSearch,
 		Run: func(string) { a.palette.open = true; a.palette.filter = ""; a.palette.cursor = 0 }})
 	a.registerModifyCommands(c)

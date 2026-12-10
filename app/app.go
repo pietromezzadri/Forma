@@ -71,6 +71,7 @@ type App struct {
 	code       codeEditor
 	postQueue
 	showParams bool
+	upd        updateState
 
 	section   sectionView
 	ruler     rulerTool
@@ -165,6 +166,12 @@ func Run() error {
 		return err
 	}
 	a.cmds = a.registerCommands()
+	a.upd.dry = cap != nil
+	log.Printf("Forma %s", Version)
+	cleanAfterUpdate()
+	if cap == nil {
+		a.openArgs()
+	}
 	if cap != nil {
 		cap.app = a
 		imgui.CurrentIO().AddFocusEvent(true) // ImGui takes the script's events as from a focused window
@@ -214,6 +221,7 @@ func (a *App) frame() {
 	a.toast.tick(dt)
 	a.doc.tick(dt)
 	a.autosave(dt)
+	a.updateTick(dt)
 	if a.titleT += dt; a.titleT > 0.5 {
 		a.titleT = 0
 		a.updateTitle()
@@ -276,6 +284,7 @@ func (a *App) buildUI() {
 	a.files.draw()
 	a.paramsWindow()
 	a.helpWindow()
+	a.updateWindow()
 	a.toast.draw()
 	a.shortcuts()
 	if a.capture != nil {

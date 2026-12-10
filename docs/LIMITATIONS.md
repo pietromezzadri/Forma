@@ -292,6 +292,18 @@ new ones as features land.
 
 - ~~U1 No native file dialogs~~ (Windows' own Open / Save As windows now, `app/native_dialog.go`; captures still type paths). On macOS they are the system's own (through osascript), on Linux zenity's or kdialog's, which must be installed; off Windows a dialog isn't tied to Forma's window, so it can fall behind it.
 - **U9 macOS and Linux builds are new** (0.2.0). They are built and their tests run on GitHub's runners — macOS on an Intel Mac (`macos-15-intel`: the Apple-silicon runners were too short to get), so the app's arm64 half is cross-built and untested — and the Linux build was run under WSLg; the macOS app hasn't been opened on a real Mac yet. It isn't notarised (right-click → Open the first time). Linux builds are X11 only (Wayland desktops run them through XWayland) and x86-64 only.
+- **U10 The updater** (`update/`, `app/updater.go`) was tried end to end on
+  Windows only (a 0.7.1 build updating itself from a local stand-in for
+  GitHub); the Linux and macOS paths are covered by tests, not yet run on
+  those systems. An installed Forma keeps its folder's name
+  (`forma-0.7.1-windows-x64` holds 0.7.2 after an update). It can't update a
+  copy in a folder it can't write to (Program Files, a translocated macOS
+  app: it says so and offers the release page), a build from source, or
+  across a change of system (no Linux arm64 build). Files the new release
+  no longer has are left where they are. Releases aren't signed: the
+  download is checked against the SHA256SUMS.txt of the same release, so
+  it guards against a damaged download, not against someone able to
+  change the release itself.
 - **U2 Not tried with a real mouse yet:** everything was checked by scripted
   captures; the feel of orbiting, picking, sketching and the gizmo needs a
   real session.
