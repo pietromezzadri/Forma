@@ -79,12 +79,13 @@ Name: "{autodesktop}\Forma"; Filename: "{app}\forma.exe"; Comment: "Parametric 3
 
 [Registry]
 ; .forma files open in Forma (HKA: the current user's classes, installed without admin)
-Root: HKA; Subkey: "Software\Classes\.forma"; ValueType: string; ValueName: ""; ValueData: "Forma.Design"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.forma\OpenWithProgids"; ValueType: string; ValueName: "Forma.Design"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.forma"; ValueType: string; ValueName: ""; ValueData: "Forma.Design"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\.forma\OpenWithProgids"; ValueType: string; ValueName: "Forma.Design"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Forma.Design"; ValueType: string; ValueName: ""; ValueData: "Forma design"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Forma.Design\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\forma.exe,0"
 Root: HKA; Subkey: "Software\Classes\Forma.Design\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\forma.exe"" ""%1"""
-Root: HKA; Subkey: "Software\Classes\Applications\forma.exe\SupportedTypes"; ValueType: string; ValueName: ".forma"; ValueData: ""; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\forma.exe"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\forma.exe\SupportedTypes"; ValueType: string; ValueName: ".forma"; ValueData: ""
 
 [Run]
 Filename: "{app}\forma.exe"; Description: "{cm:LaunchProgram,Forma}"; Flags: nowait postinstall skipifsilent
