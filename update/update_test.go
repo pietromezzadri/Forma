@@ -273,8 +273,11 @@ func TestInstallMacBundle(t *testing.T) {
 	c := serve(t, "0.7.2", name, arch, false)
 	r, _ := c.Latest(context.Background())
 	in := Installer{Client: c, Exe: filepath.Join(app, "Contents", "MacOS", "forma"), GOOS: "darwin", GOARCH: "arm64"}
-	if tg, err := in.Target(); err != nil || tg != app {
-		t.Fatalf("target %q %v", tg, err)
+	// the temporary folder may have another spelling (macOS' /var is a link
+	// to /private/var, Windows may give its 8.3 short name): Target resolves it
+	real, _ := filepath.EvalSymlinks(app)
+	if tg, err := in.Target(); err != nil || tg != real {
+		t.Fatalf("target %q %v, want %q", tg, err, real)
 	}
 	if err := in.Install(context.Background(), r, nil); err != nil {
 		t.Fatal(err)
